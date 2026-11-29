@@ -1160,6 +1160,7 @@ function applyLang() {
   for (const el of document.querySelectorAll('[data-t]')) el.innerHTML = T[el.dataset.t]
   $('#langTxt').textContent = S.lang === 'ja' ? 'EN' : 'JA'
   $('#bHome').setAttribute('aria-label', S.lang === 'ja' ? 'タイトルへ' : 'Title')
+  $('#bX').setAttribute('aria-label', S.lang === 'ja' ? 'Xでポスト' : 'Post on X')
   $('#bMoreX').setAttribute('aria-label', T.close)
   for (const b of document.querySelectorAll('[data-ta]')) b.setAttribute('aria-label', T[b.dataset.ta])
   $('#hOf').textContent = T.of.replace('{N}', D.DAY.length)
