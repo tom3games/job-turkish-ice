@@ -18,8 +18,13 @@ window.TIBot = {
       : o.give === 'greedy' ? false
       : o.give === 'random' ? cu.teases >= this.goal
       : cu.k === 'granny' ? false : cu.teases > 0 && (cu.left <= 0 || (cu.bf && cu.bfLeft <= 0))
-    if (want && cu.ph !== 'lunge') { TI.dbg.give(); return }
+    if (want && cu.ph !== 'lunge' && cu.ph !== 'bar' && cu.ph !== 'bgap') { TI.dbg.give(); return }
     if (cu.ph === 'lunge' && !cu.moved) { if (++this.w >= this.rt) { TI.dbg.move(this.dodgeDir(cu)); this.w = 0; this.rt = this.r(o.rt || [14, 14]) } }
+    else if (cu.ph === 'bar') {
+      // 拳法家の連打: 1発ごとに反応（rt ティック）してから、狙われていたら空いた場所へ
+      if (this.bk !== cu.bI || this.bFor !== cu) { this.bk = cu.bI; this.bFor = cu; this.w = 0; this.rt = this.r(o.rt || [14, 14]) }
+      if (++this.w === this.rt && TI.S.spot !== 'X' && !TI.dbg.free().includes(TI.S.spot)) TI.dbg.move(this.dodgeDir(cu))
+    }
     else this.w = 0
   },
   run(n, o = {}) { this.w = 0; this.n = 0; this.rt = this.r(o.rt || [14, 14]); for (let i = 0; i < n && TI.S.mode === 'play'; i++) { this.tick(o); TI.dbg.tick(1) } return TI.state() },

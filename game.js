@@ -1,12 +1,12 @@
 // 1日だけ職場体験 #3 トルコアイス屋 / ONE-DAY JOB: TURKISH ICE CREAM
-// 屋台の内側（店員の肩越し）から客を見る。差し出す→客が手を伸ばす→引っ込める、でからかうたびにチップ。
-// 遊びすぎると泣く/キレる（顔のマークと一言で見せる。ゲージは置かない）。最後は大統領とボディガード。1回で渡すと閉店。
+// 店員の目線で客を見る。客の手が伸びたらアイスを十字キーで逃がす。かわすほど見物人が集まって行列が伸び、渡すと行列が買う。
+// アイス代は先払い。取られても損はしない（行列が散るだけ）。泣かせたら返金と★1の口コミ。最後は拳法家と大統領。
 // 時間は固定60Hz（performance.now で数える）
 import * as THREE from 'three'
 import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js'
 import { clone as skClone } from './vendor/jsm/utils/SkeletonUtils.js'
 import { setupLook, castShadow, addBlobShadow, surfaceTex, createFx, look } from './look.js'
-import { drawPayslip, totals } from './payslip.js'
+import { drawReport, totals } from './report.js'
 
 const D = window.TI_DATA
 const $ = s => document.querySelector(s)
@@ -20,11 +20,13 @@ const store = { get(k) { try { return localStorage.getItem('ti.' + k) } catch (e
 const CH = 1.5
 
 // ---------- 状態
+// アイス代の先払い杯数・行列が買った人数・返金・大口注文・行列の最長・★の評価・取られた回数・経費の件数
+function newMoney() { return { paid: 0, buyers: 0, last: 0, teases: 0, close: 0, stolen: 0, broke: 0, refund: 0, bulk: 0, crowdMax: 0, star1: 0, stars: [], pen: { sign: 0, mom: 0, heal: 0, clean: 0 } } }
 const S = {
   lang: store.get('lang') || ((navigator.language || 'ja').toLowerCase().startsWith('ja') ? 'ja' : 'en'),
   mode: 'title', time: 0, rand: Math.random, dbgPause: false,
   t: 0, ci: 0, spot: 'C', spotT: 1, moves: 0, tutIrk: 0, giving: 0, spin: 0, coneOn: true, coneT: 1,
-  money: { tips: 0, teases: 0, close: 0, just: 0, stolen: 0, broke: 0, pres: 0, crowd: 0, crowdMax: 0, pen: { sign: 0, mom: 0, review: 0, heal: 0, clean: 0 } }, closed: false, incident: false,
+  money: newMoney(), closed: false, incident: false, gk: false, gkK: 0,
   tut: store.get('tut') === '1' ? -1 : 0, tutMsg: '', resT: 0, result: null, photo: null, photoScore: 0,
   endT: 0, ended: false, bossT: 0,
 }
@@ -35,7 +37,7 @@ const pick = a => a[Math.floor(R() * a.length) % a.length]
 // ---------- 音（WebAudio だけ）
 const Snd = {
   ctx: null, muted: store.get('mute') === '1', next: 0, step: 0, track: null, want: null, switchAt: 0, played: {},
-  TEMPO: { title: 96, play: 118, boss: 100, end: 84 },
+  TEMPO: { title: 96, play: 118, boss: 100, end: 84, gk: 150 },
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return
@@ -119,6 +121,16 @@ const Snd = {
     if (s === 0 && bar % 2 === 0) for (const n of [62, 65, 69]) this.tone(this.mtof(n), t, 0.5, 'sawtooth', 0.025, this.bgm)
     if (s === 10 && bar === 3) for (const n of [63, 66, 70]) this.tone(this.mtof(n), t, 0.4, 'sawtooth', 0.025, this.bgm)
   },
+  // 拳法家の登場中だけ鳴る劇画調: 低い太鼓の4つ打ち・刻むバス（レ・ミ♭）・短く刺さる和音
+  p_gk(i, t) {
+    const s = i % 16, bar = Math.floor(i / 16) % 4
+    if (s % 4 === 0) this.doum(t, 0.34)
+    if (s === 4 || s === 12) this.noise(t, 0.1, 0.14, 1500, 'bandpass', this.bgm, 1.2)
+    if (s % 2 === 0) this.tone(this.mtof([38, 38, 39, 38][bar]), t, 0.1, 'sawtooth', 0.075, this.bgm)
+    if (s === 0 && bar % 2 === 0) for (const n of [62, 65, 68]) this.tone(this.mtof(n), t, 0.5, 'sawtooth', 0.03, this.bgm)
+    if ([3, 7, 10, 14].includes(s)) this.tone(this.mtof([74, 73, 70, 69][s >> 2 > 3 ? 3 : s >> 2]), t, 0.09, 'square', 0.035, this.bgm)
+    if (bar === 3 && s >= 12) this.tek(t, 0.07)
+  },
   p_end(i, t) {
     const s = i % 16
     if (s === 0) this.doum(t, 0.18)
@@ -156,6 +168,9 @@ const Snd = {
       case 'hup': this.voice(300, t, 0.12, 0.12, 1000, 360); break
       case 'kick': this.noise(t, 0.15, 0.5, 220, 'lowpass'); this.tone(65, t, 0.2, 'sine', 0.4, null, 35); for (let k = 0; k < 5; k++) this.noise(t + 0.35 + k * 0.07, 0.08, 0.2, 2500 - k * 300, 'bandpass', null, 3); break
       case 'slap': this.noise(t, 0.09, 0.6, 2600, 'highpass'); this.tone(900, t, 0.06, 'square', 0.12, null, 300); this.noise(t + 0.08, 0.5, 0.15, 800, 'bandpass', null, 1); break
+      case 'gkIn': this.noise(t, 0.5, 0.5, 240, 'lowpass'); this.tone(80, t, 0.6, 'sine', 0.45, null, 30); for (const n of [50, 53, 56]) this.tone(this.mtof(n), t + 0.02, 0.9, 'sawtooth', 0.05); this.noise(t + 0.05, 0.25, 0.25, 3000, 'highpass'); break
+      case 'punch': this.noise(t, 0.07, 0.3, 900, 'bandpass', null, 2); this.tone(160, t, 0.07, 'sine', 0.25, null, 70); break
+      case 'fist': this.tone(1700, t, 0.05, 'square', 0.04, null, 2400); break
       case 'collar': this.noise(t, 0.18, 0.25, 1200, 'bandpass', null, 2); this.voice(140, t + 0.05, 0.4, 0.15, 600, 110); break
     }
   },
@@ -330,6 +345,13 @@ function recolorMat(src, mode) {
       const i = (py * w + px) * 4, u = px / w, v = topBlack ? py / h : 1 - py / h
       const r = d.data[i], g = d.data[i + 1], b = d.data[i + 2], lum = (r * 0.3 + g * 0.59 + b * 0.11) / 255
       if (mode === 'gold') { d.data[i] = 120 + lum * 135; d.data[i + 1] = 80 + lum * 130; d.data[i + 2] = 20 + lum * 60; continue }
+      if (mode === 'gi') {   // 道着: 色のある区画は生成り、灰色の区画（ズボン）は墨色。肌・白はそのまま
+        const skin2 = (v >= 0.5 && v < 0.75 && u < 0.125) || (v >= 0.75 && u >= 0.625), white2 = v >= 0.75 && u >= 0.5 && u < 0.625, gray2 = v >= 0.75 && u < 0.5
+        if (skin2 || white2) continue
+        if (gray2) { d.data[i] = 22 + lum * 26; d.data[i + 1] = 22 + lum * 24; d.data[i + 2] = 28 + lum * 26 }
+        else if (v >= 0.5) { d.data[i] = 150 + lum * 95; d.data[i + 1] = 146 + lum * 92; d.data[i + 2] = 130 + lum * 84 }
+        continue
+      }
       const skin = (v >= 0.5 && v < 0.75 && u < 0.125) || (v >= 0.75 && u >= 0.625)
       const white = v >= 0.75 && u >= 0.5 && u < 0.625
       if (!skin && !white) { d.data[i] = 26 + lum * 18; d.data[i + 1] = 28 + lum * 18; d.data[i + 2] = 34 + lum * 22 }
@@ -352,6 +374,7 @@ function emoTex(kind) {
     else if (kind === 'heart') { x.fillStyle = '#ff6b8a'; x.strokeStyle = '#1d1a16'; x.lineWidth = 6; x.beginPath(); x.moveTo(64, 104); x.bezierCurveTo(10, 66, 22, 18, 64, 44); x.bezierCurveTo(106, 18, 118, 66, 64, 104); x.fill(); x.stroke() }
     else if (kind === 'bang2') { x.fillStyle = '#ff5a4e'; x.strokeStyle = '#1d1a16'; x.lineWidth = 6; for (const ox of [-22, 22]) { x.beginPath(); x.moveTo(52 + ox, 14); x.lineTo(78 + ox, 14); x.lineTo(70 + ox, 82); x.lineTo(58 + ox, 82); x.closePath(); x.fill(); x.stroke(); x.beginPath(); x.arc(64 + ox, 104, 10, 0, 7); x.fill(); x.stroke() } }
     else if (kind === 'flash') { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,240,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128) }
+    else if (kind === 'glow') { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,252,200,1)'); g.addColorStop(0.35, 'rgba(255,200,60,.95)'); g.addColorStop(0.62, 'rgba(255,70,30,.75)'); g.addColorStop(1, 'rgba(255,40,20,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128) }
     else if (kind === 'zzz') { x.fillStyle = '#fff'; x.strokeStyle = '#1d1a16'; x.lineWidth = 6; x.font = `900 52px ${FONT}`; x.strokeText('Z', 30, 96); x.fillText('Z', 30, 96); x.font = `900 36px ${FONT}`; x.strokeText('z', 74, 52); x.fillText('z', 74, 52) }
     else if (kind === 'bang') { x.fillStyle = '#ffd166'; x.strokeStyle = '#1d1a16'; x.lineWidth = 6; x.beginPath(); x.moveTo(52, 16); x.lineTo(78, 16); x.lineTo(70, 82); x.lineTo(58, 82); x.closePath(); x.fill(); x.stroke(); x.beginPath(); x.arc(64, 104, 10, 0, 7); x.fill(); x.stroke() }
   }))
@@ -370,7 +393,7 @@ function makeChar(name, o = {}) {
   play(c, o.anim ?? 'idle')
   return c
 }
-function freeChar(c) { if (!c) return; c.g.removeFromParent(); c.emo.removeFromParent(); if (c.grab) for (const gr of c.grab) { gr.hand.removeFromParent(); gr.rod.removeFromParent() } if (c.bub) { c.bub.remove(); c.bub = null } }
+function freeChar(c) { if (!c) return; c.g.removeFromParent(); c.emo.removeFromParent(); if (c.aura) c.aura.removeFromParent(); if (c.fistG) c.fistG.removeFromParent(); if (c.grab) for (const gr of c.grab) { gr.hand.removeFromParent(); gr.rod.removeFromParent() } if (c.bub) { c.bub.remove(); c.bub = null } }
 function play(c, name, fade = 0.2, speed = 1, once = false) {
   const a = c.acts[name]; if (!a) return
   a.timeScale = speed
@@ -410,6 +433,26 @@ function addKidHat(c) { const g = new THREE.Group(); const d = mesh(new THREE.Sp
 function addSash(c) { const g = new THREE.Group(); const s = mesh(new THREE.BoxGeometry(0.1, 0.5, 0.03), M.sashR, 0, 0, 0, g); s.rotation.z = 0.8; mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 14), M.gold, 0.07, 0.06, 0.02, g).rotation.x = Math.PI / 2; return onTorso(c, g, 0, 0.5, 0.19) }
 function addMustache(c) { const g = new THREE.Group(); for (const s of [-1, 1]) { const m = mesh(new THREE.CapsuleGeometry(0.04, 0.14, 4, 8), M.black, s * 0.09, 0, 0, g); m.rotation.z = s * 1.2 } return onHead(c, g, 0, 0.2, 0.37) }
 function addEarpiece(c) { const g = new THREE.Group(); mesh(new THREE.SphereGeometry(0.04, 6, 5), M.black, 0, 0, 0, g); const w = mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.3, 4), std(0xd8d8d8), 0, -0.16, -0.02, g); return onHead(c, g, 0.41, 0.3, 0) }
+// 拳法家: 鉢巻・太い眉・傷・逆立つ髪（体は Kenney の男性モデルを生成りの道着に塗り替え、横幅を広げる）。構えの気迫と拳の光は光る板（加算合成）
+function addKenpo(c) {
+  const band = new THREE.Group()
+  mesh(new THREE.TorusGeometry(0.41, 0.034, 8, 28), M.fez, 0, 0, 0, band).rotation.x = Math.PI / 2
+  for (const k of [-1, 1]) { const t = mesh(new THREE.BoxGeometry(0.07, 0.36, 0.012), M.fez, k * 0.07, -0.16, -0.44, band); t.rotation.set(0.28, 0, k * 0.28) }
+  onHead(c, band, 0, 0.5, 0)
+  const br = new THREE.Group()
+  for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.2, 0.055, 0.04), M.black, s * 0.14, 0, 0, br).rotation.z = s * 0.4
+  mesh(new THREE.BoxGeometry(0.035, 0.2, 0.02), std(0x7a1020), 0.22, -0.12, 0.0, br).rotation.z = 0.3
+  onHead(c, br, 0, 0.45, 0.38)
+  const hair = new THREE.Group(), hm = std(0x15110f, { roughness: 0.9 })
+  { const d = mesh(new THREE.SphereGeometry(0.45, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), hm, 0, -0.08, 0, hair); d.scale.set(1, 0.55, 1.05) }
+  for (let k = 0; k < 7; k++) { const a = (k - 3) / 3, sp = mesh(new THREE.ConeGeometry(0.085, 0.4, 6), hm, a * 0.32, 0.14 + (1 - Math.abs(a)) * 0.05, -0.02 - Math.abs(a) * 0.05, hair); sp.rotation.set(-0.2, 0, -a * 0.7) }
+  onHead(c, hair, 0, 0.7, 0.0)
+  for (const k of ['aura', 'fistG']) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: emoTex('glow'), transparent: true, opacity: k === 'aura' ? 0.5 : 1, depthWrite: false, depthTest: k === 'aura', toneMapped: false }))
+    sp.visible = false; sp.renderOrder = k === 'aura' ? 1 : 9; scene.add(sp); c[k] = sp
+  }
+  c.g.scale.x *= 1.1
+}
 // 千手観音: 背中に扇のように並んだ金の腕と光背
 function addSenju(c, n) {
   const g = new THREE.Group(); c.arms = []
@@ -534,12 +577,13 @@ function allChars() { const a = []; for (const m of CROWD) a.push(m.c); for (con
 function spawnCust(i) {
   const dd = D.DAY[i]; if (!dd) return null
   const def = kindDef(dd.k), h = def.h
-  const c = makeChar(dd.m, { h, anim: 'idle', recolor: dd.k === 'senju' ? 'gold' : null }); if (!c) return null
+  const c = makeChar(dd.m, { h, anim: 'idle', recolor: dd.k === 'senju' ? 'gold' : dd.k === 'kenpo' ? 'gi' : null }); if (!c) return null
   const pat = def.pat + (def.jit ? Math.floor(R() * (def.jit + 1)) : 0)
-  const cu = { i, k: dd.k, def, c, pat, left: pat, teases: 0, close: 0, tip: 0, idles: 0, irk: 0, aim: ['C'], moved: null, st: 'queue', ph: 'idle', pt: 0, react: 0, lean: 0, reachK: 0, windK: 0, out: null, tut: !!dd.tut, guards: null, pos: new THREE.Vector3(), lastLine: '' }
+  const cu = { i, k: dd.k, def, c, pat, left: pat, teases: 0, close: 0, tip: 0, idles: 0, irk: 0, aim: ['C'], moved: null, st: 'queue', ph: 'idle', pt: 0, react: 0, lean: 0, reachK: 0, windK: 0, out: null, tut: !!dd.tut, guards: null, pos: new THREE.Vector3(), hand: new THREE.Vector3(), lastLine: '', n: dd.k === 'couple' ? 2 : 1 }
   if (dd.k === 'kid') addKidHat(c)
   if (dd.k === 'yankee') { addPompadour(c); addShades(c) }
   if (dd.k === 'senju') addSenju(c, def.arms)
+  if (dd.k === 'kenpo') addKenpo(c)
   if (dd.k === 'couple') {
     const bf = makeChar(dd.bf, { h: 1.68, anim: 'idle' })
     if (bf) { bf.off = [-0.6, 0.18]; bf.isBf = true; scene.add(bf.g); cu.guards = [bf]; cu.bf = bf }
@@ -579,6 +623,16 @@ function nextCustomer() {
   CUR.st = 'walkin'; placeLine(false)
   if (CUR.k === 'president') presArrive()
   if (CUR.k === 'senju') Snd.sfx('gong')
+  if (CUR.k === 'kenpo') gkSet(true)
+}
+// 劇画の画面（拳法家が来てから帰るまで）: 画面を高コントラストの白黒寄りに・網点と集中線・空と光を荒く・BGMを切り替える
+const GKSKY = new THREE.Color(0xe6dcc4)
+function gkSet(on, quiet) {
+  if (S.gk === on) return
+  S.gk = on; document.body.classList.toggle('gk', on)
+  if (quiet) return
+  if (on) { Snd.setTrack('gk'); Snd.sfx('gkIn'); fx.shake(0.04, 0.5); ono(TT().gkO, _v2.set(0, 1.5, 0.8).clone(), 'red', { size: 56, prio: 0, rot: -4, life: 1.6, rise: 0.15 }) }
+  else Snd.setTrack(S.mode === 'play' ? 'play' : Snd.want)
 }
 function presArrive() {
   Snd.setTrack('boss'); Snd.sfx('fanfare'); $('#vignette').classList.add('boss')
@@ -656,8 +710,9 @@ const CROWD = []
 const CROWD_SLOTS = [[-0.75, 1.6], [-0.55, 2.3], [0.35, 2.75], [-1.3, 1.95], [-0.1, 3.2], [-1.05, 2.85], [0.75, 3.55], [-1.6, 2.6], [-0.6, 3.75], [-2.0, 2.2]]
 const phoneGeo = new THREE.BoxGeometry(0.1, 0.18, 0.02), screenMat = new THREE.MeshBasicMaterial({ color: 0xbfe6ff })
 let flashTex = null
+const crowdCap = () => Math.max(D.CROWD.min, D.CROWD.max - S.money.star1)   // ★1の口コミ1件ごとに行列の上限が1減る
 function addCrowd() {
-  const live = CROWD.filter(m => m.st !== 'out'); if (live.length >= D.CROWD.max || !charsReady) return
+  const live = CROWD.filter(m => m.st !== 'out'); if (live.length >= crowdCap() || !charsReady) return
   const used = new Set(live.map(m => m.slot)), slot = CROWD_SLOTS.findIndex((_, k) => !used.has(k)); if (slot < 0) return
   const c = makeChar(CHAR_FILES[Math.floor(Math.random() * CHAR_FILES.length)], { h: 1.45 + Math.random() * 0.25, anim: 'walk' }); if (!c) return
   c.g.traverse(o => { if (o.isMesh) o.castShadow = false })   // 影は落とさない（軽くする）
@@ -674,11 +729,17 @@ function addCrowd() {
 }
 function crowdN() { return CROWD.filter(m => m.st !== 'out').length }
 function crowdSay(text) { return; const live = CROWD.filter(m => m.st === 'idle'); if (!live.length) return; const m = live[Math.floor(Math.random() * live.length)]; ono(text, headPos(m.c, _v2).clone(), 'yel', { size: 22, life: 1, rise: 0.25 }) }
-function crowdCheer(big) {
+function crowdCheer(add) {
   const n = crowdN()
   if (n) Snd.sfx('ooh', { n })
-  addCrowd(); if (big) addCrowd()
+  for (let k = 0; k < add; k++) addCrowd()
   S.money.crowdMax = Math.max(S.money.crowdMax, crowdN())
+}
+// 渡した時に行列から n 人が買って帰る（残りは見物を続ける）
+function crowdBuy(n) {
+  const live = CROWD.filter(m => m.st !== 'out'); if (!live.length || n <= 0) return
+  live.sort((a, b) => (a.st === 'in') - (b.st === 'in'))
+  for (const m of live.slice(0, n)) { m.st = 'out'; m.buyer = true; m.tx = m.tx < 0 ? -7 : 7; m.tz += 0.6; m.sp = 1.5 }
 }
 function crowdScatter() {
   const live = CROWD.filter(m => m.st !== 'out'); if (!live.length) return
@@ -690,7 +751,7 @@ function updateCrowd(dt) {
   for (let i = CROWD.length - 1; i >= 0; i--) {
     const m = CROWD[i], g = m.c.g, dx = m.tx - g.position.x, dz = m.tz - g.position.z, d = Math.hypot(dx, dz)
     m.c.mixer.update(dt)
-    if (d > 0.04) { const sp = Math.min(d, (m.sp || 1.6) * dt); g.position.x += dx / d * sp; g.position.z += dz / d * sp; g.rotation.y = Math.atan2(dx, dz); play(m.c, m.st === 'out' ? 'sprint' : 'walk', 0.15) }
+    if (d > 0.04) { const sp = Math.min(d, (m.sp || 1.6) * dt); g.position.x += dx / d * sp; g.position.z += dz / d * sp; g.rotation.y = Math.atan2(dx, dz); play(m.c, m.st === 'out' && !m.buyer ? 'sprint' : 'walk', 0.15) }
     else if (m.st === 'out') { freeChar(m.c); if (m.phone) m.phone.removeFromParent(); CROWD.splice(i, 1); continue }
     else { m.st = 'idle'; g.rotation.y = lerp(g.rotation.y, Math.atan2(-g.position.x, -g.position.z), 0.1); play(m.c, m.phone ? 'holding-both' : 'idle', 0.3) }
     if (m.phone) {
@@ -743,6 +804,7 @@ function setEmo(cu) {
   else if (k === 'granny') e = cu.teases ? 'note' : null
   else if (k === 'couple') e = warn ? 'sweat' : cu.teases ? 'heart' : null
   else if (k === 'president') e = cu.teases >= D.KINDS.president.ideal ? 'note' : cu.teases ? null : null
+  else if (k === 'kenpo') e = warn ? 'anger' : cu.teases ? 'note' : null
   else if (warn) e = k === 'kid' ? 'tear' : k === 'senju' ? 'bang' : 'anger'
   else if (mid) e = k === 'kid' ? 'tear' : 'sweat'
   else if (cu.teases) e = k === 'yankee' ? 'sweat' : 'note'
@@ -789,6 +851,7 @@ function updateCust(dt) {
       cu.aim = cu.aim.includes(S.spot) ? cu.aim : pickAim(cu)
       // フェイント: 伸ばしかけて止める（合図＝肩が沈む・「よっ」は本物の時だけ）
       // 2026-11-30 本人「千手観音はフェイントするようにしてね」: 千手は毎回1回はフェイント、2回目も半分の確率（ほかの客は1回まで）
+      if (cu.k === 'kenpo') { startBar(cu); return }
       const fMax = cu.k === 'senju' ? 2 : 1, fp = cu.k === 'senju' && !(cu.tut && S.tut >= 0) ? ((cu.feintN || 0) === 0 ? 1 : 0.5) : feintP(cu)
       if ((cu.feintN || 0) < fMax && R() < fp) { cu.ph = 'feint'; cu.pt = cu.pdur = 0.34; cu.feinted = true; cu.feintN = (cu.feintN || 0) + 1; cu.fooled = false }
       else startLunge(cu)
@@ -803,13 +866,36 @@ function updateCust(dt) {
         cu.second = true; cu.firstClose = cu.moved === 'close'; cu.aim = [S.spot]; cu.ph = 'lunge'; cu.pt = cu.pdur = def.lunge * sk * 0.85; cu.moved = null; Snd.sfx('hup')
       } else { tease(cu, cu.moved === 'close' || !!cu.firstClose, cu.second); if (cu.st === 'ready') { cu.ph = 'back'; cu.pt = 0.55 } }
     }
-  } else if (cu.ph === 'back') { if (cu.pt <= 0) { cu.ph = 'idle'; cu.feinted = false; cu.feintN = 0; cu.dbl = false; cu.second = false; cu.firstClose = false } }
+  } else if (cu.ph === 'bar') {
+    // 拳法家の連打: 1発ごとに狙いを決め、届いた時にアイスがそこにあれば取られる
+    if (cu.pt <= 0) {
+      if (cu.aim.includes(S.spot)) { stolen(cu); return }
+      cu.bDone++; Snd.sfx('punch'); fx.shake(0.012, 0.12); spotPos(cu.aim[0], _b); fx.burst(_b.clone(), { count: 8, color: 0xffffff, speed: 1.4, life: 0.25, size: 0.05 })
+      if (cu.bI + 1 >= cu.bN) { tease(cu, false, false, true); if (cu.st === 'ready') { cu.ph = 'back'; cu.pt = 0.55 } }
+      else { cu.ph = 'bgap'; cu.pt = def.gap * sk }
+    }
+  } else if (cu.ph === 'bgap') { if (cu.pt <= 0) nextPunch(cu) }
+  else if (cu.ph === 'back') { if (cu.pt <= 0) { cu.ph = 'idle'; cu.feinted = false; cu.feintN = 0; cu.dbl = false; cu.second = false; cu.firstClose = false } }
 }
 function feintP(cu) {
   const F = D.FEINT; if ((cu.tut && S.tut >= 0) || cu.i < F.from) return 0
   return lerp(F.p0, F.p1, clamp((cu.i - F.from) / (D.DAY.length - 1 - F.from), 0, 1))
 }
+// 拳法家: 1回の構えから bar 発（8〜12）。毎発、前の狙いと違う場所へ。7割は今アイスがある場所を追う（残りは別の場所＝動かなくてよい）
+function startBar(cu) {
+  const [a, b] = cu.def.bar; cu.bN = a + Math.floor(R() * (b - a + 1)); cu.bI = -1; cu.bDone = 0; cu.tellN = 0; cu.aim = []; cu.aimLog = []
+  nextPunch(cu)
+}
+function nextPunch(cu) {
+  const sk = speedK(), prev = cu.aim[0] || null
+  cu.bI++
+  const chase = S.spot !== prev && R() < 0.7
+  const others = SPOT_N.filter(x => x !== prev && x !== S.spot)
+  cu.aim = [chase ? S.spot : others[Math.floor(R() * others.length) % others.length]]; (cu.aimLog ||= []).push(cu.aim[0])
+  cu.ph = 'bar'; cu.pt = cu.pdur = cu.def.fist * sk; cu.tell = 0.3; cu.tellN++; Snd.sfx('fist')
+}
 function startLunge(cu) {
+  if (cu.k === 'kenpo') { startBar(cu); return }
   const sk = speedK() * (cu.tut && S.tut >= 0 ? 1.5 : 1)
   cu.ph = 'lunge'; cu.pt = cu.pdur = cu.def.lunge * sk * (cu.fooled ? 0.6 : 1); cu.moved = null; cu.tell = 0.3
   cu.dbl = cu.k === 'yankee' && cu.i >= D.FEINT.dblFrom && R() < D.FEINT.dblP; cu.second = false
@@ -818,24 +904,25 @@ function startLunge(cu) {
 function onReady(cu) {
   const L = TT().L[cu.k]
   custSay(cu, pick(L.hi), 'order'); setEmo(cu)
+  // アイス代は先払い（カップルは2杯分）。取られても店は損をしない
+  S.money.paid += cu.n
+  if (!(cu.tut && S.tut >= 0)) ono(`+¥${(cu.n * D.YEN.ice).toLocaleString('en-US')}`, headPos(cu.c, _v2).clone().add(_q.set(0, 0.3, 0)), 'yel', { size: 24, prio: 3, rot: 0, life: 1.1 })   // 初回の1人目は案内の文字を優先
   if (cu.k === 'president') later(0.9, () => { if (CUR === cu && cu.st === 'ready') guardSay(TT().L.guard.hi, 0, 1) })
   S.coneOn = true
   if (S.wary && cu.k !== 'president') { S.wary = false; cu.wary = true; cu.pat = cu.left = Math.max(1, cu.pat - 1); later(1.2, () => { if (CUR === cu && cu.st === 'ready') custSay(cu, TT().wary, 'warm') }) }
 }
-function crowdMult() { return Math.min(D.CROWD.cap, 1 + D.CROWD.per * CROWD.filter(m => m.st !== 'out').length) }
-function tease(cu, close, dbl) {
+function tease(cu, close, dbl, bar) {
   cu.teases++; cu.left--; cu.irk = 0
-  const T = TT(), mult = (close ? 1 + D.YEN.close : 1) * (dbl ? 1 + D.YEN.dbl : 1), add = Math.round(cu.def.tip * mult)
-  const bonus = Math.round(add * (crowdMult() - 1))
-  cu.tip += add; cu.crowdBonus = (cu.crowdBonus || 0) + bonus; S.money.teases++; if (close) { S.money.close++; cu.close++ }
-  crowdCheer(close || dbl)
+  const T = TT(), C = D.CROWD, M = S.money
+  M.teases++; if (close) { M.close++; cu.close++ }
+  crowdCheer(bar ? C.addBar : (close || dbl || cu.k === 'senju') ? C.add2 : C.add)
   Snd.sfx('whiff'); later(0.06, () => Snd.sfx('bell', { p: close ? 1.12 : 1 })); if (close) Snd.sfx('close')
   bell.userData.ring = 1
   const tp = P.tip.clone()
   const willBreak = cu.left - 1 < 0 || (cu.bf && cu.bfLeft - 1 < 0)
-  if (!willBreak) ono(dbl ? T.dblWin : close ? T.closeO : pick(T.whiff), tp.clone().add(_q.set(0, 0.3, 0.2)), dbl ? 'red' : close ? 'yel' : 'pink', { size: close || dbl ? 32 : 30, sub: add ? `+¥${(add + bonus).toLocaleString('en-US')}` : '' })
-  fx.burst(tp, { count: 14, color: 0xffe08a, speed: 1.2, life: 0.4, size: 0.06 })
-  photoMoment((close ? 2 : 1) + (cu.k === 'president' ? 2 : 0) + (cu.k === 'senju' ? 1 : 0))
+  if (!willBreak || bar) ono(bar ? T.barO : dbl ? T.dblWin : close ? T.closeO : pick(T.whiff), tp.clone().add(_q.set(0, 0.3, 0.2)), dbl || bar ? 'red' : close ? 'yel' : 'pink', { size: close || dbl || bar ? 32 : 30, sub: T.queueN.replace('{N}', crowdN()) })
+  fx.burst(tp, { count: bar ? 30 : 14, color: 0xffe08a, speed: 1.2, life: 0.4, size: 0.06 })
+  photoMoment((close ? 2 : 1) + (cu.k === 'president' ? 2 : 0) + (cu.k === 'senju' ? 1 : 0) + (bar ? 4 : 0))
   // 限界を超えた（カップルは彼氏が先にキレることがある）
   if (cu.bf) { cu.bfLeft--; if (cu.bfLeft < 0) { bfBroke(cu); return } }
   if (cu.left < 0) { broke(cu, false); return }
@@ -844,35 +931,35 @@ function tease(cu, close, dbl) {
   if (cu.bf && !(cu.left <= 0 && cu.bfLeft > 0)) bfSay(cu, cu.bfLeft === 0 ? T.L.bf.warn : T.L.bf.s[Math.min(T.L.bf.s.length - 1, cu.teases)], cu.bfLeft === 0 ? 'hot' : '')
   else if (cu.k === 'president' && cu.left > 1) guardSay(T.L.guard.s[Math.min(cu.teases - 1, T.L.guard.s.length - 1)])
   else custSay(cu, stageLine(cu), cu.left <= 0 && cu.k !== 'granny' ? (cu.k === 'kid' ? 'cry' : 'hot') : '')
-  if (cu.k === 'yankee' && cu.left <= 0) Snd.sfx('rage'); else if (cu.k === 'kid' && cu.left <= 0) Snd.sfx('cry', { p: 1.2 }); else Snd.sfx('laugh', { p: cu.k === 'kid' ? 1.5 : cu.k === 'granny' ? 1.25 : cu.k === 'president' ? 0.7 : 1 })
+  if (cu.k === 'yankee' && cu.left <= 0) Snd.sfx('rage'); else if (cu.k === 'kid' && cu.left <= 0) Snd.sfx('cry', { p: 1.2 }); else Snd.sfx('laugh', { p: cu.k === 'kid' ? 1.5 : cu.k === 'granny' ? 1.25 : cu.k === 'president' ? 0.7 : cu.k === 'kenpo' ? 0.6 : 1 })
   setEmo(cu)
   play(cu.c, cu.left <= 0 ? 'emote-no' : 'emote-yes', 0.15, 1.2, true); cu.react = 1
 }
 function stolen(cu) {
   S.coneOn = false; if (cu.tut) S.lastStolen = true
-  S.money.stolen++
-  const T = TT()
-  Snd.sfx('grab'); ono(T.stolenO, P.tip.clone().add(_q.set(0, 0.3, 0)), 'red', { size: 34, prio: 0, sub: `−¥${D.YEN.ice}` }); crowdScatter()
+  S.money.stolen++; S.money.stars.push(3)
+  const T = TT(), n = crowdN()
+  Snd.sfx('grab'); ono(T.stolenO, P.tip.clone().add(_q.set(0, 0.3, 0)), 'red', { size: 34, prio: 0, sub: n ? T.scatterO : '' }); crowdScatter()
   fx.shake(0.02, 0.25)
   coneTo(cu)
   custSay(cu, lines().stolen, 'warm')
-  cu.tip = 0
   finish(cu, 'stolen')
 }
 function broke(cu, idle) {
   const T = TT(), L = lines()
   if (cu.k === 'president') { incident(cu); return }
-  S.money.broke++; cu.tip = 0; S.coneOn = false
+  const M = S.money, Y = D.YEN
+  M.broke++; M.refund += cu.n; M.star1++; M.stars.push(1); S.coneOn = false
   custSay(cu, L.brk, cu.k === 'kid' ? 'cry' : cu.k === 'granny' ? '' : 'hot', 0, 0)
   const hp = headPos(cu.c, _v2).clone()
-  const penY = { kid: D.YEN.mom, yankee: D.YEN.sign, senju: D.YEN.heal, normal: D.YEN.review, couple: D.YEN.review }[cu.k] || 0
-  ono(T.brokeO[cu.k], hp.add(_q.set(0, 0.25, 0)), cu.k === 'kid' ? 'blue' : 'red', { size: 36, prio: 0, sub: penY ? `${T.penO[cu.k]} −¥${(penY + D.YEN.ice).toLocaleString('en-US')}` : `−¥${D.YEN.ice}` })
-  const pen = S.money.pen
+  const penY = { kid: Y.mom, yankee: Y.sign, senju: Y.heal, kenpo: Y.sign }[cu.k] || 0
+  ono(T.brokeO[cu.k], hp.add(_q.set(0, 0.25, 0)), cu.k === 'kid' ? 'blue' : 'red', { size: 36, prio: 0, sub: `${T.refundL}${penY ? '＋' + T.penO[cu.k] : ''} −¥${(penY + cu.n * Y.ice).toLocaleString('en-US')} ★1` })
+  const pen = M.pen
   if (cu.k === 'kid') {
     Snd.sfx('cry'); play(cu.c, 'crouch', 0.2)
     // お母さんが来てクレーム（おわびのアイスもう1個）
     pen.mom++; later(0.8, () => spawnMom(cu))
-  } else if (cu.k === 'yankee') {
+  } else if (cu.k === 'yankee' || cu.k === 'kenpo') {
     Snd.sfx('rage'); Snd.sfx('kick'); play(cu.c, 'attack-kick-right', 0.1, 1.2, true); fx.shake(0.06, 0.5); fx.zoom(0.06, 0.3); cu.slap = 1
     pen.sign++; dropSign()
   } else if (cu.k === 'senju') {
@@ -882,7 +969,7 @@ function broke(cu, idle) {
   else {
     // ふつう・カップルの彼女: スマホで★1の口コミ → 次の客が警戒
     Snd.sfx('rage'); play(cu.c, 'emote-no', 0.15, 1, true)
-    if (cu.k === 'normal' || cu.k === 'couple') { pen.review++; S.wary = true }
+    if (cu.k === 'normal' || cu.k === 'couple') S.wary = true
   }
   crowdScatter()
   coneTo(cu)
@@ -891,42 +978,49 @@ function broke(cu, idle) {
 // カップルの彼氏がキレる（胸ぐら）
 function bfSay(cu, text, cls, prio = 1) { if (cu.bf) { bubble(cu.bf, text, cls, 0, prio); cu.bf.lastLine = text } }
 function bfBroke(cu) {
-  const T = TT()
-  S.money.broke++; S.money.pen.clean++; cu.tip = 0; cu.crowdBonus = 0; S.coneOn = false; cu.bfBroke = true
+  const T = TT(), M = S.money
+  M.broke++; M.refund += cu.n; M.star1++; M.stars.push(1); M.pen.clean++; S.coneOn = false; cu.bfBroke = true
   bfSay(cu, T.L.bf.brk, 'hot', 0); Snd.sfx('rage'); Snd.sfx('collar')
   play(cu.bf, 'attack-melee-right', 0.1, 1, true); cu.bf.lunge = 1; cu.bf.hold = true
   S.kick = { kind: 'pull', t: 0 }; S.lastKick = 'pull'; fx.shake(0.05, 0.5)
-  ono(T.collarO, P.tip.clone().add(_q.set(-0.3, 0.3, -0.1)), 'red', { size: 38, prio: 0, sub: `${T.penO.bf} −¥${(D.YEN.clean + D.YEN.ice).toLocaleString('en-US')}` })
+  ono(T.collarO, P.tip.clone().add(_q.set(-0.3, 0.3, -0.1)), 'red', { size: 38, prio: 0, sub: `${T.refundL}＋${T.penO.bf} −¥${(D.YEN.clean + cu.n * D.YEN.ice).toLocaleString('en-US')} ★1` })
   coneTo(cu); crowdScatter()
   finish(cu, 'broke')
 }
 function finish(cu, how) {
   cu.done = how; cu.st = 'done'; cu.ph = 'idle'; setEmo(cu)
-  const T = TT(), L = lines()
+  const T = TT(), L = lines(), C = D.CROWD, M = S.money
   if (how === 'given' || how === 'cap') {
-    let just = false
+    let just = false, rate
     if (cu.k === 'president') {
-      const ideal = cu.def.ideal, y = cu.teases >= ideal ? D.YEN.presBig : D.YEN.presSmall
-      S.money.pres += y; custSay(cu, cu.teases >= ideal ? L.just : L.good, '')
-      ono(`+¥${y.toLocaleString('en-US')}`, headPos(cu.c, _v2).clone().add(_q.set(0, 0.3, 0)), 'yel', { size: 34, rot: 0 })
+      const ideal = cu.teases >= cu.def.ideal; just = ideal
+      custSay(cu, ideal ? L.just : L.good, '')
+      if (ideal) {   // 気に入った: 国に持ち帰る大口注文
+        M.bulk += D.YEN.bulk
+        ono(T.sBulk, headPos(cu.c, _v2).clone().add(_q.set(0, 0.3, 0)), 'yel', { size: 34, rot: 0, sub: `+¥${D.YEN.bulk.toLocaleString('en-US')}` })
+      }
       Snd.sfx('fanfare'); fx.moment(P.tip.clone(), { burst: { count: 60, color: 0xffd166, speed: 2.2 }, shake: [0.02, 0.3], hitstop: 0 })
       photoMoment(9)
     } else {
       just = how === 'cap' || (cu.teases > 0 && (cu.left === 0 || (cu.bf && cu.bfLeft === 0)))
-      if (just) { cu.tip += D.YEN.just; S.money.just++ }
-      if (cu.bf) { cu.tip *= 2; cu.crowdBonus = (cu.crowdBonus || 0) * 2; S.money.just += just ? 1 : 0 }
       custSay(cu, how === 'cap' ? L.cap : cu.teases === 0 ? L.meh : just ? L.just : L.good, '')
-      if (cu.tip) ono(`+¥${(cu.tip + (cu.crowdBonus || 0)).toLocaleString('en-US')}`, headPos(cu.c, _v2).clone().add(_q.set(0, 0.25, 0)), 'yel', { size: 30, rot: 0, sub: cu.bf ? T.coupleO : '' })
     }
-    S.money.tips += cu.tip; S.money.crowd += cu.crowdBonus || 0
-    if (CROWD.length) Snd.sfx('clap', { n: CROWD.length })
-    if (cu.tip || cu.k === 'president') Snd.sfx('coin')
+    M.stars.push(just ? 5 : cu.teases > 0 ? 4 : 3)
+    // 行列がつられて買う（ちょうどいいで渡すと全員・ふつうは半分・遊ばずに渡したら0）
+    rate = just ? C.buy.just : cu.teases > 0 ? C.buy.ok : C.buy.none
+    const n = Math.round(crowdN() * rate)
+    if (n > 0) {
+      crowdBuy(n); M.buyers += n
+      later(0.35, () => ono(T.buyO.replace('{N}', n), headPos(cu.c, _v2).clone().add(_q.set(0, 0.25, 0)), 'yel', { size: 30, rot: 0, sub: `+¥${(n * D.YEN.ice).toLocaleString('en-US')}` }))
+      Snd.sfx('clap', { n }); Snd.sfx('coin')
+    } else if (cu.k === 'president') Snd.sfx('coin')
     play(cu.c, cu.teases ? 'jump' : 'idle', 0.15, 1, cu.teases > 0)
   }
   later((how === 'broke' ? 1800 : 1200) / 1000, () => startLeave(cu))
 }
 function startLeave(cu) {
   if (cu.st === 'gone') return
+  if (cu.k === 'kenpo') gkSet(false)
   cu.st = 'gone'; cu.lt = 1.0; const i = LINE.indexOf(cu); if (i >= 0) LINE.splice(i, 1); leaving.push(cu)
   if (CUR === cu) CUR = null
   if (S.mode !== 'play') return
@@ -964,7 +1058,7 @@ function updateGive(dt) {
 // 大統領の件
 function closedDown(cu) {
   crowdScatter()
-  S.closed = true; cu.done = 'closed'; cu.st = 'done'; setEmo(cu)
+  S.closed = true; S.money.stars.push(1); cu.done = 'closed'; cu.st = 'done'; setEmo(cu)
   const T = TT()
   custSay(cu, T.L.president.closed, 'hot', 0, 0)
   later(0.9, () => { guardSay(T.L.guard.closed, 0, 0) })
@@ -978,10 +1072,10 @@ function closedDown(cu) {
 }
 function incident(cu) {
   crowdScatter()
-  S.incident = true; cu.done = 'broke'; cu.st = 'done'; setEmo(cu); S.coneOn = false
+  S.incident = true; S.money.refund += cu.n; S.money.star1++; S.money.stars.push(1); cu.done = 'broke'; cu.st = 'done'; setEmo(cu); S.coneOn = false
   const T = TT()
   custSay(cu, T.L.president.brk, 'cry', 0, 0); Snd.sfx('cry', { p: 0.6 })
-  ono(T.brokeO.president, headPos(cu.c, _v2).clone().add(_q.set(0, 0.35, 0)), 'red', { size: 34, prio: 0, sub: `−¥${D.YEN.incident.toLocaleString('en-US')}` })
+  ono(T.brokeO.president, headPos(cu.c, _v2).clone().add(_q.set(0, 0.35, 0)), 'red', { size: 34, prio: 0, sub: `${T.refundL}＋${T.penO.president} −¥${(D.YEN.incident + D.YEN.ice).toLocaleString('en-US')} ★1` })
   later(0.7, () => guardSay(T.L.guard.brk, 0, 0))
   fx.shake(0.05, 0.6); play(cu.c, 'crouch', 0.2)
   coneTo(cu)
@@ -1010,8 +1104,11 @@ function updateGame(dt) {
 }
 function endShift() {
   if (S.ended) return
-  S.ended = true; S.mode = 'end'; S.endT = 0; Snd.sfx('end'); Snd.setTrack('end')
+  S.ended = true; S.mode = 'end'; S.endT = 0; Snd.sfx('end'); Snd.setTrack('end'); gkSet(false, true)
   if (!S.closed) bossSay(TT().bossEnd, 0, 0)
+  // 閉店間際（ラストオーダー）: 営業停止でなければ、残っている行列が全員買う
+  const n = S.closed || S.incident ? 0 : crowdN()
+  if (n > 0) { crowdBuy(n); S.money.buyers += n; S.money.last = n; ono(TT().lastO, _v2.set(0, 1.5, 0.7).clone(), 'yel', { size: 30, rot: 0, sub: `${TT().buyO.replace('{N}', n)} +¥${(n * D.YEN.ice).toLocaleString('en-US')}` }); Snd.sfx('clap', { n }); Snd.sfx('coin') }
   $('#hint').hidden = true; $('#finger').hidden = true; $('#ctl').style.visibility = 'hidden'
   if (!S.photo) S.doCap = true
 }
@@ -1030,7 +1127,7 @@ function updateTutorial() {
   else if (cu.ph === 'lunge' && !cu.moved) { txt = isTouch ? T.tutPull : T.tutPullPC; el = '#dpad'; now = true }
   else if (cu.ph === 'wind') txt = isTouch ? T.tutWind : T.tutWindPC
   else txt = cu.teases ? T.tutMore : T.tutWatch
-  if (TXT.ju.cur) { txt = ''; el = null }   // 判定が出ている間は案内を引っ込める（文字は同時に2つまで）
+  if (TXT.ju.cur) { txt = ''; el = null }   // 判定が出ている間は案内を引っ込める（文字は同時に2つまで）   // 判定が出ている間は案内を引っ込める（文字は同時に2つまで）
   h.hidden = !txt; if (txt && h.textContent !== txt) h.textContent = txt; h.classList.toggle('now', now)
   for (const b of ['#dpad', '#bGive']) $(b).classList.toggle('flash', b === el)
   if (el && isTouch) { const r = $(el).getBoundingClientRect(); fg.hidden = false; fg.style.transform = `translate(${r.left + r.width / 2 - 14}px,${r.top - 44}px)` } else fg.hidden = true
@@ -1043,7 +1140,7 @@ const HEAD_SIGN = [0.8, 0.6], _axL = new THREE.Vector3(1, 0, 0)
 // 腕と目線を狙っている場所へ向ける（構え=向けるだけ、伸ばす=腕ごと伸びる）
 function aimArm(cu) {
   const c = cu.c, k = Math.max(cu.windK * 0.75, cu.reachK)
-  spotPos(cu.ph === 'lunge' || cu.ph === 'back' ? cu.aim[0] : S.spot, _b)
+  spotPos(cu.ph === 'lunge' || cu.ph === 'back' || cu.ph === 'bar' || cu.ph === 'bgap' ? cu.aim[0] : S.spot, _b)
   cu.look = cu.look || _b.clone(); cu.look.lerp(_b, cu.ph === 'wind' ? 0.25 : 0.5)
   _aw.copy(cu.look); c.g.worldToLocal(_aw)
   if (c.head) { const hy = c.h * 0.75 / c.g.scale.x; c.head.rotation.set(clamp(-Math.atan2(_aw.y - hy, Math.hypot(_aw.x, _aw.z)), -0.5, 0.5) * HEAD_SIGN[1], clamp(Math.atan2(_aw.x, _aw.z), -0.6, 0.6) * HEAD_SIGN[0], 0) }
@@ -1051,7 +1148,7 @@ function aimArm(cu) {
   const useL = _aw.x > 0.02 / c.g.scale.x && c.armL, arm = useL ? c.armL : c.armR, other = useL ? c.armR : c.armL
   if (other) other.scale.x = 1
   if (k <= 0.001) { arm.scale.x = 1; return }
-  arm.getWorldPosition(_a); _aw.copy(cu.look).sub(_a); const L = _aw.length(); _aw.normalize()
+  arm.getWorldPosition(_a); cu.hand.copy(_a).lerp(cu.look, clamp(0.3 + 0.7 * cu.reachK, 0, 1)); _aw.copy(cu.look).sub(_a); const L = _aw.length(); _aw.normalize()
   arm.parent.getWorldQuaternion(_pq); _aw.applyQuaternion(_pq.invert())
   _qa.setFromUnitVectors(useL ? _axL : _ax, _aw); arm.quaternion.slerp(_qa, clamp(k, 0, 1))
   arm.scale.x = lerp(cu.ph === 'wind' ? 0.85 + Math.sin(S.time * 40) * 0.04 : 1, clamp(L / (0.3 * c.h / 1.6), 1, 2.4), cu.reachK)
@@ -1068,17 +1165,27 @@ function updateScene(dt) {
       else if (cu.ph === 'lunge') { wantR = 1 - Math.max(0, cu.pt) / Math.max(0.01, cu.pdur || cu.def.lunge) ; wantW = 1 }
       else if (cu.ph === 'back') wantR = Math.max(0, cu.pt / 0.55) * 0.6
       else if (cu.ph === 'feint') { const u = 1 - Math.max(0, cu.pt) / cu.pdur; wantR = Math.sin(Math.PI * u) * 0.45; wantW = 1 }
+      else if (cu.ph === 'bar') { wantR = 1 - Math.max(0, cu.pt) / Math.max(0.01, cu.pdur); wantW = 1 }
+      else if (cu.ph === 'bgap') { wantR = 0; wantW = 1 }
     }
     cu.windK = lerp(cu.windK, wantW, clamp(dt * 14, 0, 1))
-    cu.reachK = cu.ph === 'lunge' || cu.ph === 'feint' ? wantR : lerp(cu.reachK, wantR, clamp(dt * 10, 0, 1))
+    cu.reachK = cu.ph === 'lunge' || cu.ph === 'feint' || cu.ph === 'bar' ? wantR : lerp(cu.reachK, wantR, clamp(dt * (cu.ph === 'bgap' ? 30 : 10), 0, 1))
     cu.tell = Math.max(0, (cu.tell || 0) - dt)
     // 体を前へ（手を伸ばす）
     const g = c.g, lean = cu.reachK * 0.07 - cu.windK * (1 - cu.reachK) * 0.06
     c.root.rotation.x = lean
     c.root.position.z = cu.reachK * 0.05 / g.scale.x
     // 本物の伸ばしの合図: 肩がグッと沈む
-    c.root.position.y = -Math.sin(Math.PI * clamp(cu.tell / 0.3, 0, 1)) * 0.07 / g.scale.x
+    c.root.position.y = -Math.sin(Math.PI * clamp(cu.tell / 0.3, 0, 1)) * (cu.k === 'kenpo' ? 0.1 : 0.07) / g.scale.x
     if (c.armR && !c.senjuG) aimArm(cu)
+    // 拳法家: 構えの気迫（赤い光）と、連打中の拳の光
+    if (c.aura) {
+      const on = cu === CUR && cu.st === 'ready' && ['wind', 'bar', 'bgap'].includes(cu.ph)
+      c.aura.visible = on
+      if (on) { c.aura.position.set(g.position.x, c.h * 0.6, g.position.z + 0.45); c.aura.scale.setScalar(c.h * (1.5 + 0.12 * Math.sin(S.time * 26)) * (cu.ph === 'wind' ? 0.8 : 1.15)) }
+      const f = c.fistG; f.visible = cu === CUR && cu.st === 'ready' && cu.ph === 'bar' && cu.hand.lengthSq() > 0
+      if (f.visible) { f.position.copy(cu.hand); f.scale.setScalar(0.34 + 0.12 * Math.sin(S.time * 50)) }
+    }
     if (cu.react > 0) { cu.react -= dt; if (cu.react <= 0 && cu.st === 'ready') play(c, 'idle', 0.3) }
     if (c.senjuG) for (const [k, arm] of c.arms.entries()) {
       const u = arm.userData, act = cu === CUR && k < 4 ? 1 : 0
@@ -1117,8 +1224,9 @@ function updateScene(dt) {
   bell.userData.ring = Math.max(0, (bell.userData.ring || 0) - dt * 1.4); bell.rotation.z = Math.sin(S.time * 22) * 0.5 * bell.userData.ring
   // 空の色（昼→夕方）
   const k = clamp(S.ci / (D.DAY.length - 1), 0, 1) * (S.mode === 'title' ? 0 : 1)
-  scene.background.copy(SKY0).lerp(SKY1, k * 0.85); scene.fog.color.copy(scene.background)
-  lk.sun.color.setRGB(1, lerp(0.94, 0.72, k), lerp(0.85, 0.55, k))
+  S.gkK = lerp(S.gkK, S.gk ? 1 : 0, clamp(dt * 6, 0, 1))
+  scene.background.copy(SKY0).lerp(SKY1, k * 0.85).lerp(GKSKY, S.gkK * 0.85); scene.fog.color.copy(scene.background)
+  lk.sun.color.setRGB(1, lerp(0.94, 0.72, k), lerp(0.85, 0.55, k)); lk.sun.intensity = 2.1 * (1 + 0.5 * S.gkK); lk.hemi.intensity = 0.8 * (1 - 0.4 * S.gkK)
   // シャッター
   if (S.shutT != null) { const u = ease(S.shutT / 0.8); shutterMesh.position.y = lerp(2.4, 0, u); $('#shutter').style.height = (u * 100) + '%' }
   if (P.c) P.c.g.visible = S.mode === 'title' || S.mode === 'resultWait' || S.mode === 'result' || !!S.camO
@@ -1177,7 +1285,8 @@ function clearPeople() {
 function resetRun(seed) {
   S.rand = seed ? mulberry(seed) : Math.random
   clearFx(); clearPeople(); clearHandCones(); clearCrowd(); TIMERS.length = 0; signFall.visible = false
-  Object.assign(S, { t: 0, ci: 0, spot: 'C', spotT: 1, moves: 0, tutIrk: 0, giving: 0, spin: 0, coneOn: true, coneT: 1, money: { tips: 0, teases: 0, close: 0, just: 0, stolen: 0, broke: 0, pres: 0, crowd: 0, crowdMax: 0, pen: { sign: 0, mom: 0, review: 0, heal: 0, clean: 0 } }, closed: false, incident: false, wary: false, kick: null, photo: null, photoScore: 0, capAt: null, ended: false, result: null, endT: 0, shutT: null, lastStolen: false, tutGave: false })
+  gkSet(false, true); S.gkK = 0
+  Object.assign(S, { t: 0, ci: 0, spot: 'C', spotT: 1, moves: 0, tutIrk: 0, giving: 0, spin: 0, coneOn: true, coneT: 1, money: newMoney(), closed: false, incident: false, wary: false, kick: null, photo: null, photoScore: 0, capAt: null, ended: false, result: null, endT: 0, shutT: null, lastStolen: false, tutGave: false })
   shutterMesh.visible = false; shutterMesh.position.y = 2.4; $('#shutter').style.height = '0'; $('#vignette').classList.remove('boss')
   camInit = false; P.cone.visible = true
   $('#ctl').style.visibility = ''
@@ -1200,49 +1309,48 @@ function updateHud() {
   $('#bGive').disabled = !ready
   for (const b of document.querySelectorAll('.dk')) { b.disabled = !ready; b.classList.toggle('on', b.dataset.dir === S.spot && S.spot !== 'C') }
 }
-// ---------- 結果（給料明細）
-// 控除の行（客ごとのネタ）。紙に収まるよう、6行を超えたら小さいものを「そのほかの弁償」にまとめる
-function dedRows(T, m, Y) {
+// ---------- 結果（今日の屋台の売上日報）
+// 経費の行（客ごとのネタ）。紙に収まるよう、5行を超えたら小さいものを「そのほかの出費」にまとめる
+function expRows(T, m, Y) {
   const p = m.pen, rows = [
-    { label: T.dStolen, note: T.dStolenN.replace('{N}', m.stolen), yen: m.stolen * Y.ice },
-    { label: T.dBroke, note: T.dBrokeN.replace('{N}', m.broke), yen: m.broke * Y.ice },
-    ...(S.closed ? [{ label: T.dClosed, note: T.dClosedN, yen: Y.closed }] : []),
-    ...(S.incident ? [{ label: T.dIncident, note: T.dIncidentN, yen: Y.incident }] : []),
-    { label: T.dHeal, note: T.dHealN.replace('{N}', p.heal), yen: p.heal * Y.heal },
-    { label: T.dSign, note: T.dSignN, yen: p.sign * Y.sign },
-    { label: T.dClean, note: T.dCleanN.replace('{N}', p.clean), yen: p.clean * Y.clean },
-    { label: T.dMom, note: T.dMomN.replace('{N}', p.mom), yen: p.mom * Y.mom },
-    { label: T.dReview, note: T.dReviewN.replace('{N}', p.review), yen: p.review * Y.review },
+    { label: T.eRefund, note: T.eRefundN.replace('{N}', m.broke + (S.incident ? 1 : 0)), yen: m.refund * Y.ice },
+    ...(S.incident ? [{ label: T.eInc, note: T.eIncN, yen: Y.incident }] : []),
+    { label: T.eHeal, note: T.eHealN.replace('{N}', p.heal), yen: p.heal * Y.heal },
+    { label: T.eSign, note: T.eSignN.replace('{N}', p.sign), yen: p.sign * Y.sign },
+    { label: T.eClean, note: T.eCleanN.replace('{N}', p.clean), yen: p.clean * Y.clean },
+    { label: T.eMom, note: T.eMomN.replace('{N}', p.mom), yen: p.mom * Y.mom },
   ]
   const nz = rows.filter(r => r.yen > 0)
-  if (nz.length <= 6) return rows
-  const keep = nz.slice(0, 5), rest = nz.slice(5)
-  return [...keep, { label: T.dOther, note: T.dOtherN.replace('{N}', rest.length), yen: rest.reduce((a, r) => a + r.yen, 0) }]
+  if (nz.length <= 5) return rows
+  const keep = nz.slice(0, 4), rest = nz.slice(4)
+  return [...keep, { label: T.eOther, note: T.eOtherN.replace('{N}', rest.length), yen: rest.reduce((a, r) => a + r.yen, 0) }]
 }
+const starAvg = m => m.stars.length ? m.stars.reduce((a, b) => a + b, 0) / m.stars.length : 0
 function calcResult() {
   const T = TT(), Y = D.YEN, m = S.money
+  const avg = starAvg(m)
   const slip = {
-    lang: S.lang, no: 3, job: T.job, date: (d => `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`)(new Date()), wage: D.SHIFT.wage, hours: D.SHIFT.hours,
-    pay: [
-      { label: T.tipL, note: T.tipN.replace('{N}', m.teases), yen: m.tips - m.just * Y.just },
-      { label: T.justL, note: T.justN.replace('{N}', m.just), yen: m.just * Y.just },
-      ...(m.crowd ? [{ label: T.crowdL, note: T.crowdN.replace('{N}', m.crowdMax), yen: m.crowd }] : []),
-      ...(m.pres ? [{ label: T.presL, note: T.presN, yen: m.pres }] : []),
+    lang: S.lang, no: 3, job: T.job, date: (d => `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`)(new Date()),
+    sales: [
+      { label: T.sCone, note: T.sConeN.replace('{N}', m.paid), yen: m.paid * Y.ice },
+      { label: T.sQueue, note: T.sQueueN.replace('{N}', m.buyers), yen: m.buyers * Y.ice },
+      ...(m.bulk ? [{ label: T.sBulk, note: T.sBulkN, yen: m.bulk }] : S.closed ? [{ label: T.sClosed, note: T.sClosedN, yen: 0 }] : []),
     ],
-    ded: dedRows(T, m, Y),
+    exp: expRows(T, m, Y),
+    stats: [{ label: T.stQ, value: T.stQN.replace('{N}', m.crowdMax) }, { label: T.stStar, value: avg ? `★${avg.toFixed(1)}` : '★-' }, { label: T.stSnatch, value: T.stSnatchN.replace('{N}', m.stolen) }],
     boss: T.bossName, footer: T.footer,
   }
   const net = totals(slip).net
-  const nothing = m.teases === 0 && m.tips === 0 && m.pres === 0
+  const nothing = m.teases === 0 && m.buyers === 0 && !m.bulk
   const rank = S.closed ? D.CLOSED : nothing ? D.RANKS[0] : [...D.RANKS].reverse().find(r => net >= r.min)
   slip.comment = rank.cmt[S.lang]; slip.stamp = rank.st[S.lang]
-  return { slip, net, rank, raw: { ...m }, closed: S.closed, incident: S.incident }
+  return { slip, net, rank, raw: { ...m, avg }, closed: S.closed, incident: S.incident }
 }
 const slipTheme = { main: '#b5102a', dark: '#3d0a12', accent: '#e9b44c', bg: '#2b1416' }
 function drawSlip(k = 1) {
   const r = S.result; if (!r) return
   const fresh = calcResult(); r.slip = { ...fresh.slip, comment: r.rank.cmt[S.lang], stamp: r.rank.st[S.lang] }
-  drawPayslip($('#slip'), { ...r.slip, photo: S.photo, stampK: k }, slipTheme)
+  drawReport($('#slip'), { ...r.slip, photo: S.photo, stampK: k }, slipTheme)
 }
 async function toResult() {
   S.mode = 'resultWait'; S.result = calcResult(); S.resT = 0; S.stamped = false
@@ -1350,17 +1458,19 @@ window.TI = {
     move, give,
     // 今の客まで飛ばす（並んでいる客を入れ替える）
     crowd() { return CROWD.filter(m => m.st !== 'out').length },
-    crowdMult,
+    crowdCap, crowdN,
     texts() { return [...document.querySelectorAll('#fx > *')].length + (document.querySelector('#hint').hidden ? 0 : 1) },
     txtLog() { return (S.txtLog || []).map(it => ({ ch: it.kind, text: it.text, sub: it.sub || '', life: +it.life.toFixed(2), min: +it.min.toFixed(2), shown: it.shown != null ? +it.shown.toFixed(2) : null, prio: it.prio })) },
     addCrowd(n = 1) { for (let k = 0; k < n; k++) addCrowd() },
     skipTo(i) {
-      clearPeople(); clearHandCones(); clearFx(); S.wary = false; signFall.visible = false; TIMERS.length = 0; S.ci = i; S.coneOn = true; S.spot = 'C'; S.spotT = 1; S.lastStolen = false
+      gkSet(false, true); clearPeople(); clearHandCones(); clearFx(); S.wary = false; signFall.visible = false; TIMERS.length = 0; S.ci = i; S.coneOn = true; S.spot = 'C'; S.spotT = 1; S.lastStolen = false
       fillLine(); placeLine(true); nextCustomer(); if (CUR) { CUR.c.g.position.set(CUR.tx, 0, CUR.tz); placeLine(true) }
       for (let k = 0; k < 3; k++) step()
     },
     ready() { return !!CUR && CUR.st === 'ready' },
-    resolve() { let n = 0; while (CUR && ['wait', 'wind', 'feint', 'lunge'].includes(CUR.ph) && n++ < 600) step() },
+    resolve() { let n = 0; while (CUR && ['wait', 'wind', 'feint', 'lunge', 'bar', 'bgap'].includes(CUR.ph) && n++ < 600) step() },
+    // 拳法家の連打を、rt ティック後に空いた場所へ逃がす自動操作で最後まで進める（検証用）
+    barrage(rt = 14) { const cu = CUR; let n = 0, w = 0, last = -2; while (CUR === cu && cu.st === 'ready' && cu.ph !== 'back' && n++ < 4000) { if (cu.ph === 'bar') { if (cu.bI !== last) { last = cu.bI; w = 0 } if (++w === rt && cu.aim.includes(S.spot)) move(this.dodgeDir()) } step() } return cu.aimLog ? cu.aimLog.slice() : [] },
     toLunge() { let n = 0; while (CUR && CUR.st === 'ready' && CUR.ph !== 'lunge' && n++ < 600) step() },
     free() { return SPOT_N.filter(x => CUR && !CUR.aim.includes(x)) },
     // 狙われていない場所へ1回で行ける方向
@@ -1375,7 +1485,7 @@ window.TI = {
       }
       for (let i = 0; i < 30; i++) step(); return true
     },
-    cust() { const c = CUR; return c ? { i: c.i, k: c.k, st: c.st, ph: c.ph, bfLeft: c.bf ? c.bfLeft : null, bfLine: c.bf ? c.bf.lastLine || '' : null, bfEmo: c.bf ? c.bf.emoK || null : null, fooled: !!c.fooled, dbl: !!c.dbl, pt: +c.pt.toFixed(2), aim: c.aim.slice(), spot: S.spot, irk: c.irk, teases: c.teases, left: c.left, pat: c.pat, idles: c.idles, tip: c.tip, done: c.done || null, emo: c.c.emoK || null, line: c.lastLine } : null },
+    cust() { const c = CUR; return c ? { bI: c.bI ?? null, bN: c.bN ?? null, bDone: c.bDone ?? null, tellN: c.tellN ?? null, i: c.i, k: c.k, st: c.st, ph: c.ph, bfLeft: c.bf ? c.bfLeft : null, bfLine: c.bf ? c.bf.lastLine || '' : null, bfEmo: c.bf ? c.bf.emoK || null : null, fooled: !!c.fooled, dbl: !!c.dbl, pt: +c.pt.toFixed(2), aim: c.aim.slice(), spot: S.spot, irk: c.irk, teases: c.teases, left: c.left, pat: c.pat, idles: c.idles, tip: c.tip, done: c.done || null, emo: c.c.emoK || null, line: c.lastLine } : null },
     reachNow() { if (CUR) { CUR.ph = 'wind'; CUR.pt = CUR.pdur = CUR.def.wind * speedK(); CUR.aim = pickAim(CUR); Snd.sfx('wind') } },
     end() { endShift() },
     toResult() { toResult() },

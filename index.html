@@ -6,16 +6,16 @@
 <link rel="canonical" href="https://tom3games.com/play/job-turkish-ice/">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>1日だけ職場体験 トルコアイス屋 | ONE-DAY JOB: TURKISH ICE CREAM</title>
-<meta name="description" content="十字キーでアイスをくるっと逃がして、客をからかうトルコアイス屋のバイト。遊びすぎると泣かれる・キレられる。いい塩梅で渡せ。終業後は給料明細が出る。ブラウザで遊べるバカゲー。">
+<meta name="description" content="十字キーでアイスをくるっと逃がして、客をからかうトルコアイス屋のバイト。うまくかわすほど人が集まり、行列が伸びて売上が増える。遊びすぎると泣かれる。いい塩梅で渡せ。終業後は売上日報が出る。ブラウザで遊べるバカゲー。">
 <meta name="theme-color" content="#2b1416">
 <meta property="og:type" content="website">
 <meta property="og:title" content="1日だけ職場体験 トルコアイス屋">
-<meta property="og:description" content="手が伸びたら、くるっと逃がす。遊びすぎると泣かれる。いい塩梅で渡せ。今日の手取りは給料明細で。">
+<meta property="og:description" content="手が伸びたら、くるっと逃がす。かわすほど行列が伸びる。遊びすぎると泣かれる。いい塩梅で渡せ。今日の利益は売上日報で。">
 <meta property="og:image" content="https://tom3games.com/play/job-turkish-ice/og.png?v=2">
 <meta property="og:url" content="https://tom3games.com/play/job-turkish-ice/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="1日だけ職場体験 トルコアイス屋">
-<meta name="twitter:description" content="手が伸びたら、くるっと逃がす。遊びすぎると泣かれる。いい塩梅で渡せ。">
+<meta name="twitter:description" content="手が伸びたら、くるっと逃がす。かわすほど行列が伸びる。遊びすぎると泣かれる。いい塩梅で渡せ。">
 <meta name="twitter:image" content="https://tom3games.com/play/job-turkish-ice/og.png?v=2">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M20 30l12 30 12-30z' fill='%23d9a35a' stroke='%231d1a16' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='24' r='14' fill='%23ffd1dc' stroke='%231d1a16' stroke-width='4'/%3E%3Cpath d='M44 14L58 4' stroke='%231d1a16' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -81,6 +81,20 @@ html[lang=ja] .logo .main b{font-family:var(--disp);font-weight:400}
 .bubble small{display:block;font-size:11px;color:var(--red-dk);font-weight:900}
 .bubble::before{content:"";position:absolute;left:-11px;top:14px;border:8px solid transparent;border-right-color:var(--ink);border-left:0}
 
+/* 劇画の画面（拳法家が来てから帰るまで・body.gk）: 画面を高コントラストの白黒寄りに、網点・集中線・ざらつきを重ねる */
+#gl{transition:filter .3s}
+body.gk #gl{filter:grayscale(.62) contrast(1.8) brightness(1.06)}
+#gkFx{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .25s;overflow:hidden}
+body.gk #gkFx{opacity:1}
+#gkFx i{position:absolute;inset:-4%;display:block}
+#gkFx .rays{background:repeating-conic-gradient(from 3deg at 50% 46%,#000 0 .5deg,transparent .5deg 2.6deg,#000 2.6deg 3.3deg,transparent 3.3deg 6.1deg,#000 6.1deg 6.4deg,transparent 6.4deg 9.7deg);-webkit-mask-image:radial-gradient(circle at 50% 46%,transparent 34%,#000 82%);mask-image:radial-gradient(circle at 50% 46%,transparent 34%,#000 82%);opacity:.8;animation:gkj .22s steps(1) infinite}
+@keyframes gkj{0%{transform:rotate(0deg) scale(1)}33%{transform:rotate(1.6deg) scale(1.02)}66%{transform:rotate(-1.2deg) scale(1.01)}}
+#gkFx .dots{background:radial-gradient(circle,rgba(0,0,0,.6) 1.3px,transparent 1.9px) 0 0/6px 6px;-webkit-mask-image:radial-gradient(120% 90% at 50% 40%,transparent 38%,#000 100%);mask-image:radial-gradient(120% 90% at 50% 40%,transparent 38%,#000 100%);mix-blend-mode:multiply;opacity:.75}
+#gkFx .grain{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");mix-blend-mode:multiply;opacity:.35;animation:gkg .3s steps(1) infinite}
+@keyframes gkg{0%{transform:translate(0,0)}25%{transform:translate(-9px,5px)}50%{transform:translate(6px,-7px)}75%{transform:translate(-4px,9px)}}
+body.gk #vignette{background:radial-gradient(100% 82% at 50% 46%,transparent 30%,rgba(0,0,0,.85) 100%)}
+@media (prefers-reduced-motion:reduce){#gkFx i{animation:none!important}}
+
 /* 遊び方 */
 #vHow{justify-content:center;gap:14px}
 .panel{width:min(560px,100%);background:var(--paper);color:var(--ink);border:3px solid var(--ink);border-radius:20px;padding:16px 16px 14px;box-shadow:0 6px 0 var(--ink);min-height:0;overflow:hidden}
@@ -136,7 +150,7 @@ html[lang=ja] .logo .main b{font-family:var(--disp);font-weight:400}
 .sb.guard::after{border-top-color:#fff}
 .sb.order{font-size:17px}
 
-/* 結果（給料明細） */
+/* 結果（今日の屋台の売上日報） */
 #vResult{background:rgba(30,8,10,.6);justify-content:center;gap:8px;padding-top:max(52px,calc(env(safe-area-inset-top) + 48px))}
 .res{width:min(520px,100%);height:100%;min-height:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center}
 #slip{flex:none;display:block;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
@@ -218,6 +232,7 @@ html[lang=ja] .logo .main b{font-family:var(--disp);font-weight:400}
 <body>
 <canvas id="gl"></canvas>
 <div id="vignette"></div>
+<div id="gkFx" aria-hidden="true"><i class="dots"></i><i class="rays"></i><i class="grain"></i></div>
 <div id="fx"></div>
 <div id="shutter" aria-hidden="true"><b></b></div>
 <div id="loading">loading…</div>
@@ -305,8 +320,8 @@ html[lang=ja] .logo .main b{font-family:var(--disp);font-weight:400}
   },7000);
 })();
 </script>
-<script src="data.js?v=6"></script>
-<script type="module" src="game.js?v=9"></script>
+<script src="data.js?v=7"></script>
+<script type="module" src="game.js?v=10"></script>
 <script src="support.js?v=7" data-ja="アイス" data-en="ice cream"></script>
 </body>
 </html>
