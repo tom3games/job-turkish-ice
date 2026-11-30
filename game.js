@@ -788,7 +788,9 @@ function updateCust(dt) {
     if (cu.pt <= 0) {
       cu.aim = cu.aim.includes(S.spot) ? cu.aim : pickAim(cu)
       // フェイント: 伸ばしかけて止める（合図＝肩が沈む・「よっ」は本物の時だけ）
-      if (!cu.feinted && R() < feintP(cu)) { cu.ph = 'feint'; cu.pt = cu.pdur = 0.34; cu.feinted = true; cu.fooled = false }
+      // 2026-11-30 本人「千手観音はフェイントするようにしてね」: 千手は毎回1回はフェイント、2回目も半分の確率（ほかの客は1回まで）
+      const fMax = cu.k === 'senju' ? 2 : 1, fp = cu.k === 'senju' && !(cu.tut && S.tut >= 0) ? ((cu.feintN || 0) === 0 ? 1 : 0.5) : feintP(cu)
+      if ((cu.feintN || 0) < fMax && R() < fp) { cu.ph = 'feint'; cu.pt = cu.pdur = 0.34; cu.feinted = true; cu.feintN = (cu.feintN || 0) + 1; cu.fooled = false }
       else startLunge(cu)
     }
   } else if (cu.ph === 'feint') {
@@ -801,7 +803,7 @@ function updateCust(dt) {
         cu.second = true; cu.firstClose = cu.moved === 'close'; cu.aim = [S.spot]; cu.ph = 'lunge'; cu.pt = cu.pdur = def.lunge * sk * 0.85; cu.moved = null; Snd.sfx('hup')
       } else { tease(cu, cu.moved === 'close' || !!cu.firstClose, cu.second); if (cu.st === 'ready') { cu.ph = 'back'; cu.pt = 0.55 } }
     }
-  } else if (cu.ph === 'back') { if (cu.pt <= 0) { cu.ph = 'idle'; cu.feinted = false; cu.dbl = false; cu.second = false; cu.firstClose = false } }
+  } else if (cu.ph === 'back') { if (cu.pt <= 0) { cu.ph = 'idle'; cu.feinted = false; cu.feintN = 0; cu.dbl = false; cu.second = false; cu.firstClose = false } }
 }
 function feintP(cu) {
   const F = D.FEINT; if ((cu.tut && S.tut >= 0) || cu.i < F.from) return 0
