@@ -4,16 +4,17 @@
 export const REPORT_W = 1080, REPORT_H = 1350
 const L = {
   ja: { series: '1日だけ職場体験', title: '今日の屋台の売上日報', name: '担当：体験バイト', sales: '売上', exp: '経費', profit: '今日の利益', totalSales: '売上', totalExp: '経費', boss: 'ひとこと', none: '経費なし' },
+  ko: { series: '하루만 직업 체험', title: '오늘의 포장마차 매출 일보', name: '담당: 체험 알바', sales: '매출', exp: '경비', profit: '오늘의 이익', totalSales: '매출', totalExp: '경비', boss: '한마디', none: '경비 없음' },
   en: { series: 'ONE-DAY JOB EXPERIENCE', title: 'DAILY SALES REPORT', name: 'Staff: one-day temp', sales: 'SALES', exp: 'EXPENSES', profit: 'PROFIT TODAY', totalSales: 'Sales', totalExp: 'Expenses', boss: 'says', none: 'No expenses' },
 }
 const num = n => Math.round(Math.abs(n)).toLocaleString('en-US')
 const yen = n => `${n < 0 ? '−' : ''}¥${num(n)}`
-const FJ = '"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif'
-const FD = '"Dela Gothic One","Zen Maru Gothic","Hiragino Sans",sans-serif'
+const FJ = '"Zen Maru Gothic","Gothic A1","Hiragino Maru Gothic ProN","Hiragino Sans","Apple SD Gothic Neo","Yu Gothic",sans-serif'
+const FD = '"Dela Gothic One","Zen Maru Gothic","Gothic A1","Hiragino Sans","Apple SD Gothic Neo",sans-serif'
 const MONO = '"Dela Gothic One","Zen Maru Gothic",sans-serif'
 function rr(x, X, Y, W, H, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r); x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath() }
 function fitText(x, s, maxW, size, font, weight = '900') { let f = size; do { x.font = `${weight} ${f}px ${font}`; if (x.measureText(s).width <= maxW) break; f -= 2 } while (f > 12); return f }
-function wrap(x, s, maxW) { const out = []; let line = ''; for (const ch of s.split(/(?<=[\s、。！？!?,.])|(?=[^\x00-\x7f])/u)) { if (x.measureText(line + ch).width > maxW && line) { out.push(line.trim()); line = ch } else line += ch } if (line.trim()) out.push(line.trim()); return out }
+function wrap(x, s, maxW) { const out = []; let line = ''; for (const ch of s.split(/(?<=[\s、。！？!?,.])|(?=[^\x00-\x7f가-힣㄰-㆏])/u)) { if (x.measureText(line + ch).width > maxW && line) { out.push(line.trim()); line = ch } else line += ch } if (line.trim()) out.push(line.trim()); return out }
 
 export function totals(d) {
   const sales = (d.sales || []).reduce((a, r) => a + r.yen, 0)

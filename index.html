@@ -20,7 +20,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M20 30l12 30 12-30z' fill='%23d9a35a' stroke='%231d1a16' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='24' r='14' fill='%23ffd1dc' stroke='%231d1a16' stroke-width='4'/%3E%3Cpath d='M44 14L58 4' stroke='%231d1a16' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Gothic+A1:wght@400;700;900&family=Zen+Maru+Gothic:wght@700;900&display=swap" rel="stylesheet">
 <style>
 [hidden]{display:none!important}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -60,6 +60,19 @@ button{font-family:inherit;color:inherit;font-size:inherit;-webkit-user-select:n
 #corner{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:40;display:flex;gap:8px}
 #corner button{height:40px;min-width:44px;padding:0 10px;border-radius:12px;border:2px solid rgba(255,250,240,.5);background:rgba(29,26,22,.7);font-weight:900;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center}
 #corner svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* 言語は押すと3つから選ぶ（2026-12-02）。韓国語は日本語フォントにハングルが無いので韓国語のフォントを先に */
+#bLang #langTxt::after{content:'';display:inline-block;vertical-align:middle;margin-left:5px;border:4px solid transparent;border-top:5px solid currentColor;border-bottom:0;opacity:.8}
+#langMenu{position:fixed;top:60px;right:10px;z-index:200;display:flex;flex-direction:column;min-width:132px;background:#fffaf0;color:#1d1a16;border:3px solid #1d1a16;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.4);overflow:hidden}
+#langMenu button{height:44px;padding:0 16px;text-align:left;font-weight:900;font-size:15px;font-family:'Zen Maru Gothic','Gothic A1','Hiragino Sans','Apple SD Gothic Neo',sans-serif;background:none;border:0;color:inherit}
+#langMenu button+button{border-top:1px solid #e0d6c2}
+#langMenu button[aria-checked="true"]{color:#c8102e;background:#fff0d2}
+#langMenu button[aria-checked="true"]::before{content:'';display:inline-block;width:6px;height:6px;margin:0 10px 2px -6px;border-radius:50%;background:#c8102e}
+html[lang=ko],html[lang=ko] body{font-family:'Gothic A1','Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+html[lang=ko]{--disp:'Gothic A1','Apple SD Gothic Neo',sans-serif}
+html[lang=ko] .logo .main{font-family:'Gothic A1','Apple SD Gothic Neo',sans-serif;font-weight:900;letter-spacing:0}
+html[lang=ko] .logo .main b{font-weight:900}
+html[lang=ko] .logo .en,html[lang=ko] .panel h2,html[lang=ko] .moreHd h2{font-family:'Gothic A1','Apple SD Gothic Neo',sans-serif}
+:lang(ko) body{word-break:keep-all}
 #bHome{height:40px;min-width:44px;padding:0 10px;border-radius:12px;border:2px solid rgba(255,250,240,.5);background:rgba(29,26,22,.7);font-weight:900;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;position:absolute;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));width:44px;height:44px;min-width:44px;padding:0;z-index:5}
 #bHome svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;fill:currentColor;stroke-width:1.6}
 
@@ -239,12 +252,13 @@ body.gk #vignette{background:radial-gradient(100% 82% at 50% 46%,transparent 30%
 <div id="loading">loading…</div>
 
 <div id="corner">
-  <button id="bLang" type="button" aria-label="Language"><span id="langTxt">EN</span></button>
+  <button id="bLang" type="button" aria-label="Language" aria-haspopup="true" aria-expanded="false"><span id="langTxt">JA</span></button>
   <button id="bMute" type="button" aria-label="Sound">
     <svg id="icOn" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
     <svg id="icOff" viewBox="0 0 24 24" hidden><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
   </button>
 </div>
+<div id="langMenu" role="menu" hidden><button type="button" role="menuitemradio" data-l="ja">日本語</button><button type="button" role="menuitemradio" data-l="en">English</button><button type="button" role="menuitemradio" data-l="ko">한국어</button></div>
 
 <main id="vTitle" class="view">
   <h1 class="logo"><span class="en" data-t="badge"></span><span class="main" data-t="logo"></span></h1>
@@ -319,8 +333,9 @@ body.gk #vignette{background:radial-gradient(100% 82% at 50% 46%,transparent 30%
   },7000);
 })();
 </script>
-<script src="data.js?v=7"></script>
-<script type="module" src="game.js?v=11"></script>
-<script src="support.js?v=7" data-ja="アイス" data-en="ice cream"></script>
+<script src="data.js?v=8"></script>
+<script src="ko.js?v=8"></script>
+<script type="module" src="game.js?v=8"></script>
+<script src="support.js?v=8" data-ja="アイス" data-en="ice cream" data-ko="아이스크림"></script>
 </body>
 </html>

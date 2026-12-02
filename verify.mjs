@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 const ROOT = import.meta.dirname
 mkdirSync(ROOT + '/shots', { recursive: true })
-const PORT = 5501
+const PORT = Number(process.env.VPORT || 5501)
 const server = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) } })
 await new Promise(r => setTimeout(r, 400))
 const URL0 = `http://localhost:${PORT}/`
@@ -17,6 +17,7 @@ async function t(name, fn) {
   catch (e) { fail++; results.push(`FAIL ${name}  ${e.message.split('\n')[0]}`) }
 }
 const expect = (c, msg) => { if (!c) throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg)) }
+let QS = ''
 async function open(browser, opts = {}) {
   const ctx = await browser.newContext({ locale: 'ja-JP', viewport: { width: 390, height: 844 }, ...opts })
   await muteContext(ctx)
@@ -25,7 +26,7 @@ async function open(browser, opts = {}) {
   p.on('pageerror', e => p.errs.push('pageerror ' + e.message))
   p.on('console', m => { if (m.type() === 'error') p.errs.push('console ' + m.text()) })
   p.on('requestfailed', r => { if (!/fonts\.(googleapis|gstatic)|tom3games\.github\.io\/.*og\.png/.test(r.url())) p.errs.push('reqfail ' + r.url()) })
-  await p.goto(URL0); await p.waitForFunction(() => window.__tiReady && TI.charsReady, null, { timeout: 15000 })
+  await p.goto(URL0 + QS); await p.waitForFunction(() => window.__tiReady && TI.charsReady, null, { timeout: 15000 })
   return p
 }
 const overflow = p => p.evaluate(() => {
@@ -333,7 +334,7 @@ await t('日報: ハンコ・利益・Xの本文（利益・#1日だけ職場体
 })
 await t('日報の絵が描けている（輝度の散らばり）', async () => { const v = await variance(p, '#slip'); expect(v > 500, v); return v })
 await t('ほかのバカゲー: 4本（居酒屋・交通誘導・おなら・袋詰め）', async () => { await p.click('#bMore'); const r = await ev(p, () => [...document.querySelectorAll('#moreL a')].map(a => a.href.split('/').at(-2))); await p.click('#bMoreX'); expect(r.length === 4 && ['job-izakaya', 'job-traffic', 'elevator-fart', 'bag-it-up'].every(s => r.includes(s)), r); return r })
-await t('英語に切り替え: 日報・ボタン・Xの本文が英語', async () => { await p.click('#bLang'); const r = await ev(p, () => ({ again: document.querySelector('#bAgain').textContent, share: TI.xPost().text, ded: TI.S.result.slip.exp.map(d => d.label)[0] })); await p.click('#bLang'); expect(r.again === 'Again' && /Profit/.test(r.share) && r.ded === 'Refunds', r); return r })
+await t('英語に切り替え: 日報・ボタン・Xの本文が英語', async () => { await p.click('#bLang'); await p.click('#langMenu [data-l="en"]'); const r = await ev(p, () => ({ again: document.querySelector('#bAgain').textContent, share: TI.xPost().text, ded: TI.S.result.slip.exp.map(d => d.label)[0] })); await p.click('#bLang'); await p.click('#langMenu [data-l="ja"]'); expect(r.again === 'Again' && /Profit/.test(r.share) && r.ded === 'Refunds', r); return r })
 await t('もう一回: 状態が初期化される', async () => { await p.click('#bAgain'); const r = await ev(p, () => ({ mode: TI.S.mode, ci: TI.S.ci, m: TI.S.money, gk: document.body.classList.contains('gk'), closed: TI.S.closed, inc: TI.S.incident, line: TI.LINE.length, shut: document.querySelector('#shutter').style.height })); expect(r.mode === 'play' && r.ci === 0 && r.m.paid === 0 && r.m.buyers === 0 && r.m.stars.length === 0 && !r.gk && !r.closed && !r.inc && r.line === 3 && (r.shut === '0px' || r.shut === '0'), r); return r })
 await p.addScriptTag({ path: ROOT + '/bot.js' })
 const day = (o, seed) => ev(p, ([o, seed]) => { TI.dbg.start(seed); TI.dbg.pause(true); TI.S.tut = -1; TIBot.run(60 * 400, o); TI.dbg.tick(500); const r = TI.calcResult(); return { net: r.net, stamp: r.rank.st.ja.replace('\n', ''), m: TI.S.money, mode: TI.S.mode } }, [o, seed])
@@ -367,7 +368,7 @@ for (const [w, h, name] of SIZES) {
   const views = {}
   views.title = await fit(q); await q.screenshot({ path: `${ROOT}/shots/fit-${name}-title.png` })
   await q.click('#bHow'); views.how = await fit(q); await q.screenshot({ path: `${ROOT}/shots/fit-${name}-how.png` }); await q.click('#bHowBack')
-  await q.click('#bMoreT'); views.more = await fit(q); await q.click('#bMoreX')
+  if (await q.isVisible('#bMoreT')) { await q.click('#bMoreT'); views.more = await fit(q); await q.click('#bMoreX') }
   await q.click('#bStart'); await q.waitForTimeout(150)
   await q.evaluate(() => { TI.dbg.pause(true); let n = 0; while (TI.CUR.st !== 'ready' && n++ < 300) TI.dbg.step(1); TI.dbg.toLunge(); TI.dbg.step(2) })
   views.play = await fit(q); await q.screenshot({ path: `${ROOT}/shots/fit-${name}-play.png` })
@@ -384,6 +385,53 @@ for (const [w, h, name] of SIZES) {
   await t(`${name}: はみ出し・エラーなし`, async () => { const o = await overflow(q); expect(o.sw <= o.W && !o.bad.length && !q.errs.length, JSON.stringify(o) + q.errs.join('|')) })
   await q.close()
 }
+// ---- 韓国語（2026-12-02）
+QS = '?lang=ko'
+for (const [w, h, name] of [[360, 640, 'ko360'], [390, 844, 'ko390']]) {
+  const q = await open(browser, { viewport: { width: w, height: h }, hasTouch: true, isMobile: true, locale: 'ko-KR' })
+  const fitK = async z => { const r = await fit(z); const jt = (await z.evaluate(() => document.body.innerText)).match(/.{0,8}[ぁ-んァ-ヶ一-龠「」（）].{0,8}/g); if (jt) r.kana = jt.slice(0, 3); return r }
+  const views = {}
+  views.title = await fitK(q); await q.screenshot({ path: `${ROOT}/shots/ko-${name}-title.png` })
+  await q.click('#bHow'); views.how = await fitK(q); await q.screenshot({ path: `${ROOT}/shots/ko-${name}-how.png` }); await q.click('#bHowBack')
+  if (await q.isVisible('#bMoreT')) { await q.click('#bMoreT'); views.more = await fitK(q); await q.click('#bMoreX') }
+  await q.click('#bStart'); await q.waitForTimeout(150)
+  await q.evaluate(() => { TI.dbg.pause(true); let n = 0; while (TI.CUR.st !== 'ready' && n++ < 300) TI.dbg.step(1); TI.dbg.toLunge(); TI.dbg.step(2) })
+  views.play = await fitK(q); await q.screenshot({ path: `${ROOT}/shots/ko-${name}-play.png` })
+  await t(`韓国語 チュートリアルの案内とボタンが重ならない ${name}`, async () => { const r = await q.evaluate(() => { const a = document.querySelector('#hint').getBoundingClientRect(), o = []; if (document.querySelector('#hint').hidden) return ['hidden']; for (const s of ['#dpad', '#bGive', '#corner']) { const b = document.querySelector(s).getBoundingClientRect(); if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) o.push(s) } return o }); expect(!r.length, r.join()) })
+  await t(`韓国語 十字キーと渡すボタンが重ならず、画面の内側 ${name}`, async () => { const r = await q.evaluate(() => { const a = document.querySelector('#dpad').getBoundingClientRect(), b = document.querySelector('#bGive').getBoundingClientRect(); return { hit: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top, gap: Math.round(b.left - a.right), inside: a.left >= 0 && b.right <= innerWidth && a.bottom <= innerHeight && b.bottom <= innerHeight } }); expect(!r.hit && r.inside && r.gap >= 12, r); return r.gap })
+  await q.evaluate(() => { TI.S.tut = -1; TI.dbg.skipTo(11); let n = 0; while (TI.CUR.st !== 'ready' && n++ < 400) TI.dbg.step(1); TI.dbg.addCrowd(5); let m = 0; while (TI.CUR.ph !== 'bar' && m++ < 600) TI.dbg.step(1); TI.dbg.step(10) })
+  views.kenpo = await fitK(q); await q.screenshot({ path: `${ROOT}/shots/ko-${name}-kenpo.png` })
+  await q.evaluate(() => { TI.S.tut = -1; TI.dbg.skipTo(12); let n = 0; while (TI.CUR.st !== 'ready' && n++ < 400) TI.dbg.step(1); TI.dbg.dodge(false); TI.dbg.toLunge(); TI.dbg.step(3) })
+  views.pres = await fitK(q); await q.screenshot({ path: `${ROOT}/shots/ko-${name}-pres.png` })
+  await q.evaluate(() => { TI.dbg.give(); TI.dbg.step(60 * 8) }); await q.waitForFunction(() => TI.S.mode === 'result', null, { timeout: 5000 }).catch(() => {}); await q.evaluate(() => { TI.dbg.reveal(); TI.dbg.step(5) })
+  views.result = await fitK(q); await q.screenshot({ path: `${ROOT}/shots/ko-${name}-result.png` })
+  await t(`韓国語 日報が画面内に収まり小さすぎない ${name}`, async () => { const r = await q.evaluate(() => { const b = document.querySelector('#slip').getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), top: Math.round(b.top), bottom: Math.round(b.bottom), H: innerHeight, mode: TI.S.mode } }); expect(r.mode === 'result' && r.h >= 220 && r.top >= 0 && r.bottom <= r.H, r); return r })
+  for (const [v, r] of Object.entries(views)) await t(`韓国語 一画面に収まる ${name} ${w}x${h} ${v}`, async () => { expect(!r.kana && !r.over.length, r) })
+  await t(`韓国語 ${name}: はみ出し・エラーなし`, async () => { const o = await overflow(q); expect(o.sw <= o.W && !o.bad.length && !q.errs.length, JSON.stringify(o) + q.errs.join('|')) })
+  await q.close()
+}
+QS = ''
+await t('韓国語: 言語ボタンで3つから選べる・外を押すと閉じる・ko-KR は韓国語・en は英語・辞書に抜けなし', async () => {
+  QS = '?lang=ko'; const q = await open(browser, { locale: 'ja-JP' }); QS = ''
+  const l0 = await q.evaluate(() => [document.documentElement.lang, document.querySelector('#langTxt').textContent, document.querySelector('#bStart').textContent.trim(), window.JTKO_MISS.slice(0, 5)])
+  const seq = []
+  for (const l of ['ja', 'en', 'ko']) { await q.click('#bLang'); const o = await q.evaluate(() => !document.querySelector('#langMenu').hidden); await q.click(`#langMenu [data-l="${l}"]`); seq.push(await q.evaluate(() => document.documentElement.lang) + (o ? '' : '-menu-not-open')) }
+  await q.click('#bLang'); await q.click('#bStart'); const c = await q.evaluate(() => [document.querySelector('#langMenu').hidden, TI.S.mode === 'title'])
+  await q.close()
+  const a = await open(browser, { locale: 'ko-KR' }), b = await open(browser, { locale: 'en-US' })
+  const r = [await a.evaluate(() => document.documentElement.lang), await b.evaluate(() => document.documentElement.lang)]; await a.close(); await b.close()
+  expect(l0[0] === 'ko' && l0[1] === '한국' && l0[2] === '출근한다' && l0[3].length === 0 && seq.join() === 'ja,en,ko' && c[0] && c[1] && r.join() === 'ko,en', JSON.stringify([l0, seq, c, r]))
+})
+await t('韓国語: 1日を通して日報・ハンコ・Xの本文・ほかのバカゲーにかな漢字が残らない', async () => {
+  QS = '?lang=ko'; const q = await open(browser, { viewport: { width: 360, height: 640 }, locale: 'ko-KR' }); QS = ''
+  await q.addScriptTag({ path: ROOT + '/bot.js' })
+  const r = await q.evaluate(() => { TI.dbg.start(7); TI.dbg.pause(true); TI.S.tut = -1; TIBot.run(60 * 400, { rt: [12, 16], give: 'good' }); TI.dbg.tick(500); return { mode: TI.S.mode, stamp: TI.S.result && TI.S.result.rank.st.ko, share: TI.xPost().text, slip: JSON.stringify(TI.S.result.slip).slice(0, 4000) } })
+  const more = await q.evaluate(() => TI.D.others.map(g => g.ko + ' ' + g.dk).join(' '))   // 札のボタンは本人の指示で隠してあるので、データで見る
+  const body = await q.evaluate(() => document.body.innerText)
+  await q.screenshot({ path: ROOT + '/shots/ko-report.png' }); await q.close()
+  const bad = (r.share + r.slip + more + body).match(/.{0,8}[ぁ-んァ-ヶ一-龠「」（）].{0,8}/g)
+  expect(/^result/.test(r.mode) && /[가-힣]/.test(r.share) && !bad, JSON.stringify([r.mode, r.share, (bad || []).slice(0, 3)]))
+})
 await browser.close()
 // ---- WebKit（iPhone 相当）
 const wb = await webkit.launch(), wp = await open(wb, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
@@ -399,6 +447,15 @@ await t('WebKit: タップで出勤→十字キーでかわす→渡す→明細
   await wp.waitForFunction(() => TI.S.mode === 'result', null, { timeout: 5000 }).catch(() => {})
   const m = await wp.evaluate(() => TI.S.mode)
   expect(r.done === 'given' && r.teases === 1 && m === 'result', { r, m, d }); return m
+})
+await t('WebKit 韓国語: 出勤→かわす→渡す→日報まで・かな漢字が残らない', async () => {
+  QS = '?lang=ko'; const kq = await open(wb, { isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'ko-KR' }); QS = ''
+  await kq.tap('#bStart'); await kq.waitForTimeout(200)
+  await kq.evaluate(() => { TI.dbg.pause(true); TI.S.tut = -1; let n = 0; while (TI.CUR.st !== 'ready' && n++ < 300) TI.dbg.step(1); TI.dbg.toLunge(); TI.dbg.step(1); TI.dbg.resolve(); TI.dbg.step(20); TI.dbg.give(); TI.dbg.step(30); TI.dbg.end(); TI.dbg.step(200) })
+  await kq.waitForFunction(() => TI.S.mode === 'result', null, { timeout: 5000 }).catch(() => {})
+  await kq.screenshot({ path: ROOT + '/shots/ko-webkit-end.png' })
+  const m = (await kq.evaluate(() => document.body.innerText)).match(/.{0,8}[ぁ-んァ-ヶ一-龠「」（）].{0,8}/g)
+  expect(!m && kq.errs.length === 0, JSON.stringify([m, kq.errs.slice(0, 2)])); await kq.close()
 })
 await t('WebKit: エラーなし', async () => { expect(wp.errs.length === 0, wp.errs.join('|')) })
 await wb.close()

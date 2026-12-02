@@ -19,11 +19,19 @@ function mulberry(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 
 const store = { get(k) { try { return localStorage.getItem('ti.' + k) } catch (e) { return null } }, set(k, v) { try { localStorage.setItem('ti.' + k, v) } catch (e) {} } }
 const CH = 1.5
 
+// ---------- 言語: ?lang=ko|en|ja → 保存値 → 端末の言語（ja→ja、ko→ko、他は en）
+const LANGS = ['ja', 'en', 'ko'], LANG_LABEL = { ja: 'JA', en: 'EN', ko: '한국' }
+function initLang() {
+  const q = (new URLSearchParams(location.search).get('lang') || '').slice(0, 2), sv = store.get('lang'), n = (navigator.language || 'ja').toLowerCase()
+  return LANGS.includes(q) ? q : LANGS.includes(sv) ? sv : n.startsWith('ja') ? 'ja' : n.startsWith('ko') ? 'ko' : 'en'
+}
+const t3 = (ja, en, ko) => S.lang === 'ja' ? ja : S.lang === 'ko' ? ko : en
+
 // ---------- 状態
 // アイス代の先払い杯数・行列が買った人数・返金・大口注文・行列の最長・★の評価・取られた回数・経費の件数
 function newMoney() { return { paid: 0, buyers: 0, last: 0, teases: 0, close: 0, stolen: 0, broke: 0, refund: 0, bulk: 0, crowdMax: 0, star1: 0, stars: [], pen: { sign: 0, mom: 0, heal: 0, clean: 0 } } }
 const S = {
-  lang: store.get('lang') || ((navigator.language || 'ja').toLowerCase().startsWith('ja') ? 'ja' : 'en'),
+  lang: initLang(),
   mode: 'title', time: 0, rand: Math.random, dbgPause: false,
   t: 0, ci: 0, spot: 'C', spotT: 1, moves: 0, tutIrk: 0, giving: 0, spin: 0, coneOn: true, coneT: 1,
   money: newMoney(), closed: false, incident: false, gk: false, gkK: 0,
@@ -1064,7 +1072,7 @@ function closedDown(cu) {
   later(0.9, () => { guardSay(T.L.guard.closed, 0, 0) })
   later(1.7, () => {
     if (S.mode !== 'play') return
-    Snd.sfx('shutter'); S.shutT = 0; shutterMesh.visible = true; $('#shutter b').textContent = S.lang === 'ja' ? '閉店' : 'CLOSED'
+    Snd.sfx('shutter'); S.shutT = 0; shutterMesh.visible = true; $('#shutter b').textContent = t3('閉店', 'CLOSED', '폐점')
     later(0.75, () => { fx.shake(0.07, 0.6) })
   })
   photoMoment(10)
@@ -1268,9 +1276,11 @@ function applyLang() {
   const T = TT()
   document.documentElement.lang = S.lang
   for (const el of document.querySelectorAll('[data-t]')) el.innerHTML = T[el.dataset.t]
-  $('#langTxt').textContent = S.lang === 'ja' ? 'EN' : 'JA'
-  $('#bHow').setAttribute('aria-label', S.lang === 'ja' ? '遊び方' : 'How to play')
-  $('#bX').setAttribute('aria-label', S.lang === 'ja' ? 'Xでポスト' : 'Post on X')
+  $('#langTxt').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;margin-right:4px;vertical-align:-3px"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>' + LANG_LABEL[S.lang]
+  document.querySelectorAll('#langMenu [data-l]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.l === S.lang)))
+  if (S.lang === 'ko' && document.fonts && document.fonts.load) ['400 30px "Gothic A1"', '700 30px "Gothic A1"', '900 30px "Gothic A1"'].forEach(f => document.fonts.load(f, '가').catch(() => {}))
+  $('#bHow').setAttribute('aria-label', t3('遊び方', 'How to play', '게임 방법'))
+  $('#bX').setAttribute('aria-label', t3('Xでポスト', 'Post on X', 'X에 올리기'))
   $('#bMoreX').setAttribute('aria-label', T.close)
   for (const b of document.querySelectorAll('[data-ta]')) b.setAttribute('aria-label', T[b.dataset.ta])
   $('#hOf').textContent = T.of.replace('{N}', D.DAY.length)
@@ -1375,12 +1385,12 @@ function updateReveal(dt) {
   if (S.resT > 1.3) for (const id of ['#rBtns1']) $(id).classList.add('on')
 }
 function finishReveal() { if (S.mode === 'result' && S.resT < 1.3) { S.resT = 1.29; updateReveal(0.02) } }
-function shareText() { const r = S.result, T = TT(); return T.share.replace('{Y}', (r.net < 0 ? '-' : '') + Math.abs(r.net).toLocaleString('en-US')).replace('{C}', S.lang === 'ja' ? `マスター「${r.rank.cmt.ja}」` : `Master: "${r.rank.cmt.en}"`) }
+function shareText() { const r = S.result, T = TT(); return T.share.replace('{Y}', (r.net < 0 ? '-' : '') + Math.abs(r.net).toLocaleString('en-US')).replace('{C}', S.lang === 'ja' ? `マスター「${r.rank.cmt.ja}」` : S.lang === 'ko' ? `사장님 “${r.rank.cmt.ko}”` : `Master: "${r.rank.cmt.en}"`) }
 function xPost() { const text = shareText(); return { text, url: D.PUBLIC_URL, href: `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(D.PUBLIC_URL)}` } }
 function openX() { if (!S.result) return; Snd.sfx('tap'); window.open(xPost().href, '_blank', 'noopener') }
 // ほかのバカゲー
 const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-function fillMore() { const L = S.lang; $('#moreL').innerHTML = D.others.map(g => `<a href="${esc(g.url)}" target="_blank" rel="noopener"><img src="${esc(g.url)}og.png" alt="" width="1200" height="630" decoding="async" onerror="this.style.visibility='hidden'"><b>${esc(g[L])}</b><span>${esc(L === 'ja' ? g.dj : g.de)}</span></a>`).join('') }
+function fillMore() { const L = S.lang; $('#moreL').innerHTML = D.others.map(g => `<a href="${esc(g.url)}" target="_blank" rel="noopener"><img src="${esc(g.url)}og.png" alt="" width="1200" height="630" decoding="async" onerror="this.style.visibility='hidden'"><b>${esc(g[L])}</b><span>${esc(L === 'ja' ? g.dj : L === 'ko' ? g.dk : g.de)}</span></a>`).join('') }
 function openMore() { Snd.init(); Snd.sfx('tap'); fillMore(); $('#moreBox').hidden = false }
 function closeMore() { if ($('#moreBox').hidden) return; $('#moreBox').hidden = true; Snd.sfx('tap') }
 
@@ -1434,7 +1444,11 @@ $('#bMoreT').onclick = openMore; $('#bMoreX').onclick = closeMore
 $('#moreBox').addEventListener('click', e => { if (e.target === e.currentTarget) closeMore() })
 addEventListener('keydown', e => { if (e.key === 'Escape') closeMore() })
 $('#vResult').addEventListener('pointerdown', e => { if (!e.target.closest('button')) finishReveal() })
-$('#bLang').onclick = () => { Snd.init(); S.lang = S.lang === 'ja' ? 'en' : 'ja'; store.set('lang', S.lang); applyLang(); Snd.sfx('tap') }
+// 言語: ボタンで3つの一覧を開いて選ぶ。外を押すと閉じ、その1回は下に通さない
+const langMenu = open => { const m = $('#langMenu'); m.hidden = !open; $('#bLang').setAttribute('aria-expanded', String(open)); if (open) { const r = $('#bLang').getBoundingClientRect(); m.style.top = Math.round(r.bottom + 6) + 'px'; m.style.right = Math.max(8, Math.round(innerWidth - r.right)) + 'px' } }
+$('#bLang').onclick = e => { e.stopPropagation(); Snd.init(); Snd.sfx('tap'); langMenu($('#langMenu').hidden) }
+document.querySelectorAll('#langMenu [data-l]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); Snd.init(); S.lang = b.dataset.l; store.set('lang', S.lang); langMenu(false); applyLang(); Snd.sfx('tap') }))
+document.addEventListener('click', e => { if ($('#langMenu').hidden || e.target.closest('#langMenu,#bLang')) return; langMenu(false); e.preventDefault(); e.stopPropagation() }, true)
 $('#bMute').onclick = () => { Snd.init(); Snd.setMute(!Snd.muted); syncMute() }
 document.addEventListener('visibilitychange', () => { if (Snd.ctx) { if (document.hidden) Snd.ctx.suspend(); else Snd.ctx.resume() } })
 show('vTitle'); Snd.setTrack('title')
