@@ -27,7 +27,7 @@ const FD = '"Dela Gothic One","Zen Maru Gothic","Hiragino Sans",sans-serif'
 const MONO = '"Dela Gothic One","Zen Maru Gothic",sans-serif'
 function rr(x, X, Y, W, H, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r); x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath() }
 function fitText(x, s, maxW, size, font, weight = '900') { let f = size; do { x.font = `${weight} ${f}px ${font}`; if (x.measureText(s).width <= maxW) break; f -= 2 } while (f > 12); return f }
-function wrap(x, s, maxW) { const out = []; let line = ''; for (const ch of s.split(/(?<=[\s、。！？!?,.])|(?=[^\x00-\x7f])/u)) { if (x.measureText(line + ch).width > maxW && line) { out.push(line.trim()); line = ch } else line += ch } if (line.trim()) out.push(line.trim()); return out }
+function wrap(x, s, maxW) { const out = []; let line = ''; for (const ch of s.replace(/([\s、。！？!?,.])/g, '$1\u0000').replace(/([^\x00-\x7f])/gu, '\u0000$1').replace(/\u0000+/g, '\u0000').replace(/^\u0000|\u0000$/g, '').split('\u0000')) { if (x.measureText(line + ch).width > maxW && line) { out.push(line.trim()); line = ch } else line += ch } if (line.trim()) out.push(line.trim()); return out }
 
 export function totals(d) {
   const base = Math.round(d.wage * d.hours)
